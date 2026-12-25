@@ -723,26 +723,19 @@ export class IndexerService implements OnModuleInit, OnModuleDestroy {
    * Returns an empty array when none are set (indexer idles gracefully).
    */
   private resolveContractIds(): string[] {
-    const ids: string[] = [];
+    const candidates = [
+      this.configService.get<string>('stellar.contractProjectRegistry') ||
+        this.configService.get<string>('CONTRACT_PROJECT_REGISTRY') ||
+        this.configService.get<string>('CONTRACT_CREDIT_FACTORY'),
+      this.configService.get<string>('stellar.contractMrvOracle') ||
+        this.configService.get<string>('CONTRACT_MRV_ORACLE') ||
+        this.configService.get<string>('CONTRACT_VERIFICATION_ORACLE'),
+      this.configService.get<string>('stellar.contractRetirementRegistry') ||
+        this.configService.get<string>('CONTRACT_RETIREMENT_REGISTRY'),
+      this.configService.get<string>('stellar.contractGovernance') ||
+        this.configService.get<string>('CONTRACT_GOVERNANCE'),
+    ];
 
-    const creditFactory = this.configService.get<string>('CONTRACT_CREDIT_FACTORY');
-    const oracle = this.configService.get<string>('CONTRACT_VERIFICATION_ORACLE');
-    const retirement = this.configService.get<string>('CONTRACT_RETIREMENT_REGISTRY');
-    const governance = this.configService.get<string>('stellar.contractGovernance');
-
-    if (creditFactory) {
-      ids.push(creditFactory);
-    }
-    if (oracle) {
-      ids.push(oracle);
-    }
-    if (retirement) {
-      ids.push(retirement);
-    }
-    if (governance) {
-      ids.push(governance);
-    }
-
-    return ids;
+    return [...new Set(candidates.filter((id): id is string => Boolean(id && id.trim())))];
   }
 }

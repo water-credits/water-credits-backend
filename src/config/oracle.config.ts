@@ -13,7 +13,11 @@ export const DEFAULT_ORACLE_SUBMISSION_CRON = '0 * * * *';
 export const DEFAULT_ORACLE_STALENESS_THRESHOLD_S = 7200;
 
 export default registerAs('oracle', () => ({
-  contractId: process.env.ORACLE_CONTRACT_ID || '',
+  contractId:
+    process.env.ORACLE_CONTRACT_ID ||
+    process.env.CONTRACT_MRV_ORACLE ||
+    process.env.CONTRACT_VERIFICATION_ORACLE ||
+    '',
   trustedSigners: (process.env.ORACLE_TRUSTED_SIGNERS || '').split(',').filter(Boolean),
   /**
    * Stellar address the scheduler submits as.  When empty the scheduled cycle

@@ -403,6 +403,17 @@ export class StellarService {
     ]);
   }
 
+  async beginMrvReveal(
+    oracleContractId: string,
+    projectIdBytes32: Buffer,
+    roundId: number,
+  ): Promise<{ txHash: string; response: rpc.Api.GetTransactionResponse }> {
+    return this.invokeContractWithHash(oracleContractId, 'begin_reveal', [
+      nativeToScVal(projectIdBytes32, { type: 'bytes' }),
+      nativeToScVal(BigInt(roundId), { type: 'u64' }),
+    ]);
+  }
+
   async revealMrvClaim(
     oracleContractId: string,
     projectIdBytes32: Buffer,

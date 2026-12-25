@@ -279,17 +279,45 @@ export class OracleProcessor {
     let txHash: string;
     let txResponse: rpc.Api.GetTransactionResponse;
     try {
+      const project = await this.projectRepo.findOne({ where: { id: projectId } });
+      const assessment =
+        typeof this.creditScoringService.assessVwbaBenefit === 'function'
+          ? this.creditScoringService.assessVwbaBenefit({
+              projectId,
+              methodologyId: project?.methodology ?? 'VWBA-2.0-WETLAND',
+              areaHectares: Number(project?.areaHectares ?? 1),
+              periodSeconds: 3600,
+              readings: submission.readingsSnapshot,
+              config: govConfig as unknown as GovernanceConfig,
+            })
+          : null;
+
       // sendTxWithHash() polls until ledger confirmation (up to ~60 s) or throws.
       // Mark SUBMITTED first so a process restart can detect in-flight jobs.
       submission.status = SubmissionStatus.SUBMITTED;
       await this.submissionRepo.save(submission);
 
-      ({ txHash, response: txResponse } = await this.stellarService.submitReading(
-        oracleContractId,
-        projectId,
-        reading,
-        submitNonce,
-      ));
+      const submitOptions = assessment
+        ? {
+            roundId: 1,
+            commitment: Buffer.from(assessment.evidenceDigestHex, 'hex'),
+          }
+        : undefined;
+
+      ({ txHash, response: txResponse } = submitOptions
+        ? await this.stellarService.submitReading(
+            oracleContractId,
+            projectId,
+            reading,
+            submitNonce,
+            submitOptions,
+          )
+        : await this.stellarService.submitReading(
+            oracleContractId,
+            projectId,
+            reading,
+            submitNonce,
+          ));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Oracle submission ${submissionId} failed during send: ${message}`);
