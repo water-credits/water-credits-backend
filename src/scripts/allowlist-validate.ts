@@ -9,7 +9,7 @@
  *   - allowlist-revoke.ts
  */
 
-import { Keypair, SorobanRpc, Contract, Account, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Keypair, rpc, Contract, Account, TransactionBuilder } from '@stellar/stellar-sdk';
 
 // ── Network Presets ───────────────────────────────────────────────────────────
 
@@ -195,7 +195,7 @@ export function resolveNetwork(networkName: string): NetworkConfig {
  * a user input problem.
  */
 export async function probeRpcEndpoint(rpcUrl: string): Promise<{ latestLedger: number }> {
-  const server = new SorobanRpc.Server(rpcUrl);
+  const server = new rpc.Server(rpcUrl);
 
   try {
     const { sequence } = await server.getLatestLedger();
@@ -224,7 +224,7 @@ export async function probeContractExists(
   networkPassphrase: string,
   contractId: string,
 ): Promise<boolean> {
-  const server = new SorobanRpc.Server(rpcUrl);
+  const server = new rpc.Server(rpcUrl);
   const contract = new Contract(contractId);
   const ephemeralKeypair = Keypair.random();
 
@@ -241,7 +241,7 @@ export async function probeContractExists(
 
     // A simulation error referencing "ContractNotFound" or similar xdr error
     // means the contract ID does not exist on-chain.
-    if (SorobanRpc.Api.isSimulationError(simulation)) {
+    if (rpc.Api.isSimulationError(simulation)) {
       const errMsg = simulation.error ?? '';
       if (
         errMsg.toLowerCase().includes('missingvalue') ||
@@ -272,7 +272,7 @@ export interface DryRunResult {
   /** Human-readable simulation error if the call would revert */
   error?: string;
   /** Raw simulation response for advanced diagnostics */
-  raw: SorobanRpc.Api.SimulateTransactionResponse;
+  raw: rpc.Api.SimulateTransactionResponse;
 }
 
 /**
@@ -285,10 +285,10 @@ export async function dryRunTransaction(
   rpcUrl: string,
   tx: ReturnType<TransactionBuilder['build']>,
 ): Promise<DryRunResult> {
-  const server = new SorobanRpc.Server(rpcUrl);
+  const server = new rpc.Server(rpcUrl);
   const simulation = await server.simulateTransaction(tx);
 
-  if (SorobanRpc.Api.isSimulationError(simulation)) {
+  if (rpc.Api.isSimulationError(simulation)) {
     return {
       success: false,
       estimatedFee: '0',
@@ -297,7 +297,7 @@ export async function dryRunTransaction(
     };
   }
 
-  const fee = SorobanRpc.Api.isSimulationSuccess(simulation)
+  const fee = rpc.Api.isSimulationSuccess(simulation)
     ? (simulation.minResourceFee ?? '100')
     : '100';
 

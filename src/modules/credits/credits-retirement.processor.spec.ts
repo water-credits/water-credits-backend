@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { SorobanRpc } from '@stellar/stellar-sdk';
+import { rpc } from '@stellar/stellar-sdk';
 import { CreditsRetirementProcessor } from './credits-retirement.processor';
 import { Retirement } from './entities/retirement.entity';
 import { StellarService } from '../stellar/stellar.service';
@@ -51,8 +51,8 @@ function makeJob(
 }
 
 const SUCCESS_RESPONSE = {
-  status: SorobanRpc.Api.GetTransactionStatus.SUCCESS,
-} as SorobanRpc.Api.GetSuccessfulTransactionResponse;
+  status: rpc.Api.GetTransactionStatus.SUCCESS,
+} as rpc.Api.GetSuccessfulTransactionResponse;
 
 describe('CreditsRetirementProcessor', () => {
   let processor: CreditsRetirementProcessor;
@@ -189,7 +189,7 @@ describe('CreditsRetirementProcessor', () => {
     findOneMock.mockResolvedValue(makeRetirement({ txHash: '' }));
     retireCreditsWithHashMock.mockResolvedValue({
       txHash: 'tx-hash',
-      response: { status: 'FAILED' } as SorobanRpc.Api.GetFailedTransactionResponse,
+      response: { status: 'FAILED' } as rpc.Api.GetFailedTransactionResponse,
     });
 
     await expect(processor.processRetirement(makeJob())).rejects.toThrow(

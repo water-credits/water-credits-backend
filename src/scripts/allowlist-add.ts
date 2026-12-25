@@ -35,7 +35,7 @@ import * as process from 'process';
 
 import {
   Keypair,
-  SorobanRpc,
+  rpc,
   Contract,
   Account,
   TransactionBuilder,
@@ -216,7 +216,7 @@ async function main(): Promise<void> {
   // ── Step 4: Dry-run simulation ─────────────────────────────────────────────
   section('4/5  Simulating add_asset (dry-run)');
 
-  const server = new SorobanRpc.Server(networkConfig.rpcUrl);
+  const server = new rpc.Server(networkConfig.rpcUrl);
 
   // Fetch operator account for sequence number
   let operatorAccount: Account;
@@ -303,7 +303,7 @@ async function main(): Promise<void> {
     const maxAttempts = 30;
 
     while (attempts < maxAttempts) {
-      if (statusResponse.status === SorobanRpc.Api.GetTransactionStatus.SUCCESS) {
+      if (statusResponse.status === rpc.Api.GetTransactionStatus.SUCCESS) {
         console.log();
         ok(
           `${COLORS.bold}${COLORS.green}Asset successfully added to the allowlist.${COLORS.reset}`,
@@ -319,7 +319,7 @@ async function main(): Promise<void> {
         process.exit(0);
       }
 
-      if (statusResponse.status === SorobanRpc.Api.GetTransactionStatus.FAILED) {
+      if (statusResponse.status === rpc.Api.GetTransactionStatus.FAILED) {
         fail(`Transaction failed on-chain.`);
         console.error(`  Result XDR: ${statusResponse.resultMetaXdr}`);
         process.exit(3);

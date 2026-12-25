@@ -197,15 +197,14 @@ export function decodeEvent(raw: DecodedEvent): IndexedEvent | null {
       }
 
       case 'transfer': {
-        // topics: ['transfer', <from_address>, <to_address>]
-        // value:  { amount: bigint }
+        // SEP-41 standard: topics ['transfer', from, to], value = i128 (or { amount: i128 })
         const from = asString(keyTopics[0]);
         const to = asString(keyTopics[1]);
-        const payload = asMap(raw.value);
-        if (!from || !to || !payload) {
+        if (!from || !to) {
           return null;
         }
-        const amount = asBigInt(payload['amount']);
+        const payload = asMap(raw.value);
+        const amount = payload ? asBigInt(payload['amount']) : asBigInt(raw.value);
         if (amount === null) {
           return null;
         }
@@ -216,6 +215,33 @@ export function decodeEvent(raw: DecodedEvent): IndexedEvent | null {
           from,
           to,
           amount,
+          id: raw.id,
+        };
+      }
+
+      case 'round_finalized': {
+        // mrv_oracle RoundFinalizedEvent:
+        // topics: ['round_finalized', <project_id BytesN<32>>, <round_id u64>]
+        // value:  { credits_minted: i128, nitrogen_removed_g: i128, phosphorus_removed_g: i128, evidence_cid: string }
+        const rawProjectId = keyTopics[0];
+        const projectId =
+          rawProjectId instanceof Uint8Array
+            ? Buffer.from(rawProjectId).toString('hex')
+            : asString(rawProjectId);
+        const roundId = asNumber(keyTopics[1]);
+        const payload = asMap(raw.value);
+        if (!projectId || roundId === null || !payload) {
+          return null;
+        }
+        const creditsAwarded = asBigInt(payload['credits_minted']) ?? 0n;
+        return {
+          kind: 'oracle:reading_submitted',
+          contractId: raw.contractId,
+          ledger: raw.ledger,
+          projectId,
+          oracleAddress: raw.contractId,
+          nonce: roundId,
+          creditsAwarded,
           id: raw.id,
         };
       }
@@ -254,7 +280,7 @@ export function decodeEvent(raw: DecodedEvent): IndexedEvent | null {
         if (onChainProposalId === null || !payload) {
           return null;
         }
-        const executedBy = asString(payload['executed_by']) ?? '';
+        const executedBy = asString(payload['executor'] ?? payload['executed_by']) ?? '';
         return {
           kind: 'governance:proposal_executed',
           contractId: raw.contractId,

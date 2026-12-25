@@ -8,6 +8,11 @@ export class RetireCreditsDto {
   @Min(0.000001)
   amount: number;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  beneficiary?: string;
+
   @IsString()
   @MaxLength(255)
   purpose: string;
@@ -16,4 +21,12 @@ export class RetireCreditsDto {
   @IsString()
   @MaxLength(255)
   metadataUri?: string;
+}
+
+export class SubmitRetirementDto {
+  @IsString()
+  retirementId: string;
+
+  @IsString()
+  signedXdr: string;
 }

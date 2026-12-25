@@ -4,7 +4,7 @@ import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, Not, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
-import { SorobanRpc } from '@stellar/stellar-sdk';
+import { rpc } from '@stellar/stellar-sdk';
 import { OracleSubmission, SubmissionStatus } from './entities/oracle-submission.entity';
 import { GovernanceConfig } from '../governance/entities/governance-config.entity';
 import { StellarService, OracleReadingPayload } from '../stellar/stellar.service';
@@ -277,7 +277,7 @@ export class OracleProcessor {
     }
 
     let txHash: string;
-    let txResponse: SorobanRpc.Api.GetTransactionResponse;
+    let txResponse: rpc.Api.GetTransactionResponse;
     try {
       // sendTxWithHash() polls until ledger confirmation (up to ~60 s) or throws.
       // Mark SUBMITTED first so a process restart can detect in-flight jobs.
@@ -304,7 +304,7 @@ export class OracleProcessor {
 
     // submitReading() only resolves on SUCCESS; any other terminal state throws above.
     // Still guard defensively in case the interface changes.
-    if (txResponse.status === SorobanRpc.Api.GetTransactionStatus.SUCCESS) {
+    if (txResponse.status === rpc.Api.GetTransactionStatus.SUCCESS) {
       submission.status = SubmissionStatus.CONFIRMED;
       submission.txHash = txHash;
       submission.result = {

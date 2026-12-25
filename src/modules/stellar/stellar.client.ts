@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { SorobanRpc, Keypair, Transaction, xdr } from '@stellar/stellar-sdk';
+import { rpc, Keypair, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 const DEFAULT_SIMULATION_SEED = Buffer.alloc(32);
 /** Placeholder / empty secrets are treated as "not configured". */
@@ -25,7 +25,7 @@ export function isUsableBackendSecret(secret: string | undefined | null): boolea
 @Injectable()
 export class StellarClient {
   private readonly logger = new Logger(StellarClient.name);
-  private server: SorobanRpc.Server;
+  private server: rpc.Server;
   private keypair: Keypair;
   private readonly simulationKeypair: Keypair;
   private readonly signingReady: boolean;
@@ -36,7 +36,7 @@ export class StellarClient {
     const simulationSecret = this.configService.get<string>('stellar.simulationSecret');
     const requireSigningKey = this.configService.get<boolean>('stellar.requireSigningKey', false);
 
-    this.server = new SorobanRpc.Server(rpcUrl);
+    this.server = new rpc.Server(rpcUrl);
     this.simulationKeypair = simulationSecret
       ? Keypair.fromSecret(simulationSecret)
       : Keypair.fromRawEd25519Seed(DEFAULT_SIMULATION_SEED);
@@ -47,7 +47,7 @@ export class StellarClient {
       this.keypair = Keypair.fromSecret(backendSecret!.trim());
     } else {
       this.logger.warn(
-        'STELLAR_BACKEND_SECRET not properly configured — on-chain writes will fail. ' +
+        'STELLAR_BACKEND_SECRET not properly configured — backend-signed oracle writes will fail. ' +
           'Set a valid secret, or set STELLAR_REQUIRE_SIGNING_KEY=true to fail fast.',
       );
 
@@ -58,12 +58,11 @@ export class StellarClient {
         );
       }
 
-      // Dev/test fallback only — transactions signed with this key will fail on-chain.
       this.keypair = Keypair.random();
     }
   }
 
-  getServer(): SorobanRpc.Server {
+  getServer(): rpc.Server {
     return this.server;
   }
 
@@ -85,7 +84,7 @@ export class StellarClient {
     }
   }
 
-  async simulateTx(tx: Transaction): Promise<SorobanRpc.Api.SimulateTransactionResponse> {
+  async simulateTx(tx: Transaction): Promise<rpc.Api.SimulateTransactionResponse> {
     return this.server.simulateTransaction(tx);
   }
 
@@ -93,44 +92,14 @@ export class StellarClient {
     return this.server.prepareTransaction(tx);
   }
 
-  async sendTx(tx: Transaction): Promise<SorobanRpc.Api.GetTransactionResponse> {
-    this.assertSendable(tx);
-    const response = await this.server.sendTransaction(tx);
-    if (response.status === 'ERROR') {
-      throw new Error(`Transaction failed: ${JSON.stringify(response)}`);
-    }
-
-    // Poll for status
-    let statusResponse = await this.server.getTransaction(response.hash);
-    let attempts = 0;
-    const maxAttempts = 30;
-
-    while (attempts < maxAttempts) {
-      if (statusResponse.status === SorobanRpc.Api.GetTransactionStatus.SUCCESS) {
-        return statusResponse;
-      }
-
-      if (statusResponse.status === SorobanRpc.Api.GetTransactionStatus.FAILED) {
-        throw new Error(`Transaction failed: ${statusResponse.resultMetaXdr}`);
-      }
-
-      // If NOT_FOUND or any other status (like PENDING if applicable), wait and poll
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      statusResponse = await this.server.getTransaction(response.hash);
-      attempts++;
-    }
-
-    throw new Error(`Transaction polling timed out for ${response.hash}`);
+  async sendTx(tx: Transaction): Promise<rpc.Api.GetTransactionResponse> {
+    const { response } = await this.sendTxWithHash(tx);
+    return response;
   }
 
-  /**
-   * Same as sendTx() but also returns the transaction hash from the initial
-   * sendTransaction response so callers that need to persist the hash (e.g.
-   * the oracle processor) can do so without a second RPC call.
-   */
   async sendTxWithHash(
     tx: Transaction,
-  ): Promise<{ txHash: string; response: SorobanRpc.Api.GetTransactionResponse }> {
+  ): Promise<{ txHash: string; response: rpc.Api.GetTransactionResponse }> {
     this.assertSendable(tx);
     const sendResponse = await this.server.sendTransaction(tx);
     if (sendResponse.status === 'ERROR') {
@@ -143,11 +112,11 @@ export class StellarClient {
     const maxAttempts = 30;
 
     while (attempts < maxAttempts) {
-      if (statusResponse.status === SorobanRpc.Api.GetTransactionStatus.SUCCESS) {
+      if (statusResponse.status === rpc.Api.GetTransactionStatus.SUCCESS) {
         return { txHash, response: statusResponse };
       }
 
-      if (statusResponse.status === SorobanRpc.Api.GetTransactionStatus.FAILED) {
+      if (statusResponse.status === rpc.Api.GetTransactionStatus.FAILED) {
         throw new Error(`Transaction failed: ${statusResponse.resultMetaXdr}`);
       }
 
@@ -159,9 +128,22 @@ export class StellarClient {
     throw new Error(`Transaction polling timed out for ${txHash}`);
   }
 
-  async getLedgerEntries(
-    ...keys: xdr.LedgerKey[]
-  ): Promise<SorobanRpc.Api.GetLedgerEntriesResponse> {
+  /**
+   * Broadcast a client-signed (non-custodial) transaction XDR to Soroban RPC
+   * and wait for confirmation.
+   */
+  async sendSignedXdr(
+    signedXdr: string,
+    networkPassphrase: string,
+  ): Promise<{ txHash: string; response: rpc.Api.GetTransactionResponse }> {
+    const parsed = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
+    if (!(parsed instanceof Transaction)) {
+      throw new Error('Expected a standard Soroban Transaction envelope');
+    }
+    return this.sendTxWithHash(parsed);
+  }
+
+  async getLedgerEntries(...keys: xdr.LedgerKey[]): Promise<rpc.Api.GetLedgerEntriesResponse> {
     return this.server.getLedgerEntries(...keys);
   }
 }

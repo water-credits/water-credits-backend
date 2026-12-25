@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { CreditsService } from './credits.service';
-import { RetireCreditsDto } from './dto/retire-credits.dto';
+import { RetireCreditsDto, SubmitRetirementDto } from './dto/retire-credits.dto';
 import { CreditQueryDto } from './dto/credit-query.dto';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -32,9 +32,30 @@ export class CreditsController {
     return this.creditsService.getPortfolio(userId);
   }
 
+  @Post('retire/prepare')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Prepare an unsigned non-custodial SEP-41 retire() XDR for wallet signing',
+  })
+  async prepareRetirement(@CurrentUser('id') userId: string, @Body() dto: RetireCreditsDto) {
+    return this.creditsService.prepareRetirement(userId, dto);
+  }
+
+  @Post('retire/submit')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Submit a wallet-signed retirement XDR and finalize the Stewardship Certificate',
+  })
+  async submitRetirement(
+    @CurrentUser('id') userId: string,
+    @Body() dto: SubmitRetirementDto,
+  ): Promise<Retirement> {
+    return this.creditsService.submitSignedRetirement(userId, dto);
+  }
+
   @Post('retire')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Initiate a credit retirement' })
+  @ApiOperation({ summary: 'Initiate a credit retirement (legacy queued flow)' })
   async retire(
     @CurrentUser('id') userId: string,
     @Body() dto: RetireCreditsDto,
@@ -59,6 +80,15 @@ export class CreditsController {
     @CurrentUser('id') userId: string,
   ): Promise<Retirement> {
     return this.creditsService.getCertificate(id, userId);
+  }
+
+  @Get('certificates/:id/verify')
+  @Public()
+  @ApiOperation({
+    summary: 'Publicly verify an immutable on-chain Water Stewardship Certificate',
+  })
+  async verifyCertificate(@Param('id') id: string) {
+    return this.creditsService.verifyCertificate(id);
   }
 
   @Get('total-retired')

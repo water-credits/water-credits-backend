@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Logger } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { SorobanRpc } from '@stellar/stellar-sdk';
+import { rpc } from '@stellar/stellar-sdk';
 import { OracleProcessor, mapSnapshotToPayload } from './oracle-processor';
 import { OracleSubmission, SubmissionStatus } from './entities/oracle-submission.entity';
 import { GovernanceConfig } from '../governance/entities/governance-config.entity';
@@ -62,9 +62,9 @@ function makeJob(
 }
 
 const SUCCESS_RESPONSE = {
-  status: SorobanRpc.Api.GetTransactionStatus.SUCCESS,
+  status: rpc.Api.GetTransactionStatus.SUCCESS,
   ledger: 12345,
-} as SorobanRpc.Api.GetSuccessfulTransactionResponse;
+} as rpc.Api.GetSuccessfulTransactionResponse;
 
 // ---------------------------------------------------------------------------
 // Unit tests for mapSnapshotToPayload (exported pure function)

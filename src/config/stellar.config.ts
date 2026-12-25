@@ -7,9 +7,11 @@ export default registerAs('stellar', () => ({
   passphrase: process.env.STELLAR_PASSPHRASE || 'Test SDF Network ; September 2015',
   backendSecret: process.env.STELLAR_BACKEND_SECRET || 'SDN...TODO',
   simulationSecret: process.env.STELLAR_SIMULATION_SECRET || '',
-  // When true, refuse to boot if STELLAR_BACKEND_SECRET is missing/placeholder/invalid.
-  // Recommended for production. Default false so local/dev still starts.
   requireSigningKey: process.env.STELLAR_REQUIRE_SIGNING_KEY === 'true',
-  // ── Contract addresses ──────────────────────────────────────────────────
+  // ── Deployed v2.0 Soroban Contract Addresses ─────────────────────────────
+  contractProjectRegistry: process.env.CONTRACT_PROJECT_REGISTRY || '',
+  contractMrvOracle:
+    process.env.CONTRACT_MRV_ORACLE || process.env.CONTRACT_VERIFICATION_ORACLE || '',
+  contractRetirementRegistry: process.env.CONTRACT_RETIREMENT_REGISTRY || '',
   contractGovernance: process.env.CONTRACT_GOVERNANCE || '',
 }));

@@ -36,7 +36,7 @@
     "@nestjs/typeorm": "^10.0.0",
     "@nestjs/websockets": "^10.3.0",
     "@socket.io/redis-adapter": "8.3.0",
-    "@stellar/stellar-sdk": "^12.0.0",
+    "@stellar/stellar-sdk": "^17.5.0",
     "bcryptjs": "^2.4.3",
     "bignumber.js": "^9.1.2",
     "bull": "^4.12.0",
@@ -97,10 +97,16 @@
       "^.+\\.(t|j)s$": [
         "ts-jest",
         {
-          "diagnostics": false
+          "diagnostics": false,
+          "tsconfig": {
+            "allowJs": true
+          }
         }
       ]
     },
+    "transformIgnorePatterns": [
+      "node_modules/(?!(?:.*/)?(?:uint8array-extras|@exodus/bytes|@noble/|@scure/))"
+    ],
     "moduleNameMapper": {
       "^nodemailer$": "<rootDir>/../test/__mocks__/nodemailer.js"
     },

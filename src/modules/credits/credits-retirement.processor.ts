@@ -4,7 +4,7 @@ import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { BigNumber } from 'bignumber.js';
-import { SorobanRpc } from '@stellar/stellar-sdk';
+import { rpc } from '@stellar/stellar-sdk';
 import { Retirement } from './entities/retirement.entity';
 import { StellarService } from '../stellar/stellar.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -66,7 +66,7 @@ export class CreditsRetirementProcessor {
     }
 
     let txHash: string;
-    let response: SorobanRpc.Api.GetTransactionResponse;
+    let response: rpc.Api.GetTransactionResponse;
 
     try {
       retirement.txHash = `tx-pending-${Date.now()}`;
@@ -88,7 +88,7 @@ export class CreditsRetirementProcessor {
       throw error;
     }
 
-    if (response.status === SorobanRpc.Api.GetTransactionStatus.SUCCESS) {
+    if (response.status === rpc.Api.GetTransactionStatus.SUCCESS) {
       retirement.txHash = txHash;
       retirement.retiredAt = new Date();
       await this.retirementRepo.save(retirement);

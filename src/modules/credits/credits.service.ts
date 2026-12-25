@@ -5,7 +5,7 @@ import { Queue } from 'bull';
 import { Repository, Not, IsNull } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Retirement } from './entities/retirement.entity';
-import { RetireCreditsDto } from './dto/retire-credits.dto';
+import { RetireCreditsDto, SubmitRetirementDto } from './dto/retire-credits.dto';
 import { CreditQueryDto } from './dto/credit-query.dto';
 import { Project, ProjectStatus } from '../projects/entities/project.entity';
 import { User } from '../users/entities/user.entity';
@@ -164,6 +164,143 @@ export class CreditsService {
 
     this.logger.log(`Queued retirement ${saved.id} for user ${userId}`);
     return saved;
+  }
+
+  /**
+   * Non-custodial Phase 1: Validate holder's on-chain SEP-41 balance, persist a
+   * pending retirement record, and return an unsigned Soroban XDR for Freighter /
+   * LOBSTR / xBull signing.
+   */
+  async prepareRetirement(
+    userId: string,
+    dto: RetireCreditsDto,
+  ): Promise<{ retirement: Retirement; unsignedXdr: string; networkPassphrase: string }> {
+    if (dto.amount <= 0) {
+      throw new BadRequestException('Amount must be positive');
+    }
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user || !user.wallet) {
+      throw new BadRequestException('User wallet not found');
+    }
+    const project = await this.projectRepo.findOne({ where: { id: dto.projectId } });
+    if (!project?.creditTokenAddress) {
+      throw new BadRequestException('Project credit token not yet deployed');
+    }
+
+    const balance = await this.stellarService.getBalance(project.creditTokenAddress, user.wallet);
+    if (balance.isLessThan(dto.amount)) {
+      throw new BadRequestException(
+        `Insufficient credit balance. Required: ${dto.amount}, Available: ${balance.toString()}`,
+      );
+    }
+
+    const beneficiary = dto.beneficiary?.trim() || user.displayName || user.wallet;
+    const metadataUri = dto.metadataUri ?? '';
+
+    const prepared = await this.stellarService.prepareRetireTransaction(
+      project.creditTokenAddress,
+      user.wallet,
+      dto.amount,
+      beneficiary,
+      dto.purpose,
+      metadataUri,
+    );
+
+    const retirement = this.retirementRepo.create({
+      userId,
+      projectId: dto.projectId,
+      amount: dto.amount,
+      purpose: dto.purpose,
+      metadataUri: metadataUri || null,
+      txHash: '',
+      retiredAt: new Date(),
+    });
+    const saved = await this.retirementRepo.save(retirement);
+
+    return {
+      retirement: saved,
+      unsignedXdr: prepared.unsignedXdr,
+      networkPassphrase: prepared.networkPassphrase,
+    };
+  }
+
+  /**
+   * Non-custodial Phase 2: Broadcast the user-signed retirement XDR to Stellar
+   * and mark the retirement confirmed with its on-chain transaction hash.
+   */
+  async submitSignedRetirement(userId: string, dto: SubmitRetirementDto): Promise<Retirement> {
+    const retirement = await this.retirementRepo.findOne({
+      where: { id: dto.retirementId, userId },
+      relations: ['project'],
+    });
+    if (!retirement) {
+      throw new NotFoundException('Pending retirement not found');
+    }
+    if (retirement.txHash && !retirement.txHash.startsWith('tx-pending-')) {
+      return retirement;
+    }
+
+    const { txHash } = await this.stellarService.submitSignedTransaction(dto.signedXdr);
+    retirement.txHash = txHash;
+    retirement.retiredAt = new Date();
+    return this.retirementRepo.save(retirement);
+  }
+
+  /**
+   * Publicly verify a Water Stewardship Certificate by retirement UUID or tx hash.
+   */
+  async verifyCertificate(idOrTxHash: string): Promise<{
+    verified: boolean;
+    retirementId: string;
+    txHash: string;
+    explorerUrl: string | null;
+    amountM3: number;
+    unit: string;
+    purpose: string;
+    retiredAt: Date;
+    certificateIpfsUri: string | null;
+    project: {
+      id: string;
+      name: string;
+      methodology: string;
+      creditTokenAddress: string | null;
+      latitude: number;
+      longitude: number;
+    } | null;
+  }> {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      idOrTxHash,
+    );
+    const retirement = await this.retirementRepo.findOne({
+      where: isUuid ? { id: idOrTxHash } : { txHash: idOrTxHash },
+      relations: ['project'],
+    });
+    if (!retirement) {
+      throw new NotFoundException('Stewardship certificate not found');
+    }
+
+    const verified = Boolean(retirement.txHash && !retirement.txHash.startsWith('tx-pending-'));
+    return {
+      verified,
+      retirementId: retirement.id,
+      txHash: retirement.txHash,
+      explorerUrl: verified ? this.stellarService.getExplorerTxUrl(retirement.txHash) : null,
+      amountM3: Number(retirement.amount),
+      unit: 'm³ (1,000 L verified additional volumetric water benefit)',
+      purpose: retirement.purpose,
+      retiredAt: retirement.retiredAt,
+      certificateIpfsUri: retirement.certificateIpfsUri,
+      project: retirement.project
+        ? {
+            id: retirement.project.id,
+            name: retirement.project.name,
+            methodology: retirement.project.methodology,
+            creditTokenAddress: retirement.project.creditTokenAddress,
+            latitude: Number(retirement.project.latitude),
+            longitude: Number(retirement.project.longitude),
+          }
+        : null,
+    };
   }
 
   async getRetirements(userId: string, query: CreditQueryDto): Promise<PaginatedList<Retirement>> {

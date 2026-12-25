@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { scValToNative } from '@stellar/stellar-sdk';
-import { SorobanRpc } from '@stellar/stellar-sdk';
+import { rpc } from '@stellar/stellar-sdk';
 import { StellarClient } from '../stellar/stellar.client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SensorsGateway } from '../sensors/sensors.gateway';
@@ -278,7 +278,7 @@ export class IndexerService implements OnModuleInit, OnModuleDestroy {
    * (which may be lower than `pageTo` if the RPC returned fewer results).
    */
   private async fetchEvents(
-    server: SorobanRpc.Server,
+    server: rpc.Server,
     contractIds: string[],
     fromLedger: number,
     pageTo: number,

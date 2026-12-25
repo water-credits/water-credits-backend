@@ -1,113 +1,118 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { CreditScoringService } from './credit-scoring.service';
 import { GovernanceConfig } from '../governance/entities/governance-config.entity';
-// import { BigNumber } from 'bignumber.js';
 
-describe('CreditScoringService', () => {
+describe('CreditScoringService (WRI VWBA v2.0 MRV Engine)', () => {
   let service: CreditScoringService;
-
-  const mockConfig: GovernanceConfig = {
-    id: 1,
-    protocolFeeBps: 100,
-    minOracleConfirmations: 3,
-    votingPeriod: 604800,
-    timelockPeriod: 86400,
-    quorum: 3,
-    quorumBasisPoints: 2000,
-    phMin: 6.0,
-    phMax: 9.0,
+  const defaultConfig = {
+    phMin: 6.5,
+    phMax: 8.5,
     doThreshold: 5.0,
     tempPenaltyDelta: 2.0,
-    weightVolumetric: 0.5,
-    weightNitrogen: 0.3,
-    weightPhosphorus: 0.2,
-    updatedBy: null,
-    updatedAt: new Date(),
-  };
+    weightVolumetric: 1.0,
+    weightNitrogen: 10.0,
+    weightPhosphorus: 100.0,
+  } as GovernanceConfig;
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [CreditScoringService],
-    }).compile();
-
-    service = module.get<CreditScoringService>(CreditScoringService);
+  beforeEach(() => {
+    service = new CreditScoringService();
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  it('computes net additional m³ and nutrient co-benefits for VWBA-2.0-WETLAND', () => {
+    const res = service.assessVwbaBenefit({
+      projectId: 'proj-tana-1',
+      methodologyId: 'VWBA-2.0-WETLAND',
+      areaHectares: 100,
+      periodSeconds: 3600,
+      readings: {
+        ph: 7.2,
+        dissolvedOxygen: 7.5,
+        turbidity: 8.0,
+        temperature: 22.0,
+        inflowLps: 500,
+        outflowLps: 300,
+        baselineRetentionLps: 50,
+        baselineNitrogen: 8.0,
+        nitrogen: 3.0,
+        baselinePhosphorus: 1.5,
+        phosphorus: 0.5,
+      },
+      config: defaultConfig,
+    });
+
+    // retained = (500 - 300) * 3.6 = 720 m³; baseline = 50 * 3.6 = 180 m³ -> net = 540 m³
+    expect(res.ecologicalGate.passed).toBe(true);
+    expect(res.netAdditionalM3.toNumber()).toBeCloseTo(540, 5);
+    expect(res.netAdditionalStroops).toBe(5_400_000_000n);
+    // treated outflow = 300 * 3.6 = 1080 m³ -> N removed = (8 - 3) * 1080 = 5400 g
+    expect(res.nitrogenRemovedG).toBe(5400n);
+    expect(res.phosphorusRemovedG).toBe(1080n);
+    expect(res.evidenceDigestHex).toHaveLength(64);
   });
 
-  it('1. should calculate correct credits for ideal water quality', () => {
-    const readings = {
-      flowRate: 1.0,
-      nitrogen: 0,
-      phosphorus: 0,
-      ph: 7.0, // perfect pH
-      temperature: 1.0, // below tempPenaltyDelta
-    };
+  it('issues strictly 0 credits when ecological quality gate fails (no polluted water credits)', () => {
+    const res = service.assessVwbaBenefit({
+      projectId: 'proj-tana-1',
+      methodologyId: 'VWBA-2.0-WETLAND',
+      areaHectares: 100,
+      periodSeconds: 3600,
+      readings: {
+        ph: 4.8, // acidic failure
+        dissolvedOxygen: 3.0, // hypoxic failure
+        turbidity: 40.0, // high turbidity failure
+        temperature: 22.0,
+        inflowLps: 500,
+        outflowLps: 300,
+        baselineRetentionLps: 0,
+      },
+      config: defaultConfig,
+    });
 
-    const credits = service.calculate(readings, mockConfig, 10);
-    // score = 1.0 * 0.5 + 1.0 * 0.3 + 1.0 * 0.2 = 1.0
-    // penalty = 0
-    // credits = 1.0 * 10 = 10
-    expect(credits.toNumber()).toBe(10);
+    expect(res.ecologicalGate.passed).toBe(false);
+    expect(res.ecologicalGate.failures.length).toBeGreaterThanOrEqual(3);
+    expect(res.netAdditionalM3.toNumber()).toBe(0);
+    expect(res.netAdditionalStroops).toBe(0n);
   });
 
-  it('2. should calculate correct credits with pH breach penalty', () => {
-    const readings = {
-      flowRate: 1.0,
-      nitrogen: 0,
-      phosphorus: 0,
-      ph: 10.0, // breach max (9.0) by 1.0
-      temperature: 1.0,
-    };
+  it('enforces additionality: raw stream flow without retention yields 0 credits', () => {
+    const res = service.assessVwbaBenefit({
+      projectId: 'proj-tana-1',
+      methodologyId: 'VWBA-2.0-WETLAND',
+      areaHectares: 100,
+      periodSeconds: 3600,
+      readings: {
+        ph: 7.1,
+        dissolvedOxygen: 7.0,
+        turbidity: 5.0,
+        temperature: 20.0,
+        flowRate: 500, // outflow only, zero retention above baseline
+      },
+      config: defaultConfig,
+    });
 
-    const credits = service.calculate(readings, mockConfig, 10);
-    // score = 1.0
-    // penalty = 1.0 * 1.0 = 1.0
-    // credits = (1.0 - 1.0) * 10 = 0
-    expect(credits.toNumber()).toBe(0);
+    expect(res.ecologicalGate.passed).toBe(true);
+    expect(res.netAdditionalM3.toNumber()).toBe(0);
   });
 
-  it('3. should calculate correct credits for low flow rate', () => {
-    const readings = {
-      flowRate: 0.5,
-      nitrogen: 0,
-      phosphorus: 0,
-      ph: 7.0,
-      temperature: 1.0,
-    };
+  it('computes return-flow-adjusted water savings for VWBA-2.0-AGRI-DRIP', () => {
+    const res = service.assessVwbaBenefit({
+      projectId: 'proj-rift-1',
+      methodologyId: 'VWBA-2.0-AGRI-DRIP',
+      areaHectares: 10,
+      periodSeconds: 86400, // 1 day
+      readings: {
+        ph: 7.0,
+        dissolvedOxygen: 6.5,
+        turbidity: 10,
+        temperature: 24,
+        baselineIrrigationM3PerHaDay: 50, // 500 m³/day baseline
+        meteredIrrigationM3: 300, // 200 m³ saved
+        returnFlowAdjustmentFactor: 0.8, // 160 m³ net additional
+      },
+      config: defaultConfig,
+    });
 
-    const credits = service.calculate(readings, mockConfig, 10);
-    // score = 0.5 * 0.5 + 1.0 * 0.3 + 1.0 * 0.2 = 0.25 + 0.3 + 0.2 = 0.75
-    // credits = 0.75 * 10 = 7.5
-    expect(credits.toNumber()).toBeCloseTo(7.5);
-  });
-
-  it('4. should calculate correct credits for all-null readings', () => {
-    const readings = {};
-
-    const credits = service.calculate(readings, mockConfig, 10);
-    // score = 0 * 0.5 + 1 * 0.3 + 1 * 0.2 = 0.5
-    // ph is 0, breach min (6.0) by 6.0
-    // penalty = 6.0
-    // credits = max(0, 0.5 - 6.0) = 0
-    expect(credits.toNumber()).toBe(0);
-  });
-
-  it('5. should calculate correct credits with high temperature penalty', () => {
-    const readings = {
-      flowRate: 1.0,
-      nitrogen: 0,
-      phosphorus: 0,
-      ph: 7.0,
-      temperature: 2.5, // breach tempPenaltyDelta (2.0) by 0.5
-    };
-
-    const credits = service.calculate(readings, mockConfig, 10);
-    // score = 1.0
-    // penalty = 0.5 * 1.0 = 0.5
-    // credits = (1.0 - 0.5) * 10 = 5.0
-    expect(credits.toNumber()).toBe(5);
+    expect(res.ecologicalGate.passed).toBe(true);
+    expect(res.netAdditionalM3.toNumber()).toBeCloseTo(160, 5);
+    expect(res.netAdditionalStroops).toBe(1_600_000_000n);
   });
 });
