@@ -60,7 +60,9 @@ describe('CreditsController (e2e)', () => {
       .send({ wallet: userKeypair.publicKey() })
       .expect(200);
 
-    const signature = userKeypair.sign(Buffer.from(challengeRes.body.challenge)).toString('hex');
+    const signature = Buffer.from(
+      userKeypair.sign(Buffer.from(challengeRes.body.challenge)),
+    ).toString('hex');
 
     // Register
     const authRes = await request(app.getHttpServer())

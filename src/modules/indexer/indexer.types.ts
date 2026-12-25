@@ -297,9 +297,13 @@ export function decodeEvent(raw: DecodedEvent): IndexedEvent | null {
         const onChainProposalId = asNumber(keyTopics[0]);
         const voterWallet = asString(keyTopics[1]);
         const payload = asMap(raw.value);
-        if (onChainProposalId === null || !voterWallet || !payload) return null;
+        if (onChainProposalId === null || !voterWallet || !payload) {
+          return null;
+        }
         const support = asBoolean(payload['support']);
-        if (support === null) return null;
+        if (support === null) {
+          return null;
+        }
         return {
           kind: 'governance:vote_cast',
           contractId: raw.contractId,
@@ -362,7 +366,9 @@ function asBigInt(v: unknown): bigint | null {
 }
 
 function asBoolean(v: unknown): boolean | null {
-  if (typeof v === 'boolean') return v;
+  if (typeof v === 'boolean') {
+    return v;
+  }
   return null;
 }
 

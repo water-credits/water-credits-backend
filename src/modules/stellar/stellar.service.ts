@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { StellarClient } from './stellar.client';
 import {
@@ -183,7 +184,9 @@ export class StellarService {
 
   toStroops(amountCredits: BigNumber | number | string): bigint {
     const bn = BigNumber.isBigNumber(amountCredits) ? amountCredits : new BigNumber(amountCredits);
-    return BigInt(bn.multipliedBy(CREDIT_STROOPS_PER_UNIT).integerValue(BigNumber.ROUND_FLOOR).toFixed(0));
+    return BigInt(
+      bn.multipliedBy(CREDIT_STROOPS_PER_UNIT).integerValue(BigNumber.ROUND_FLOOR).toFixed(0),
+    );
   }
 
   fromStroops(stroops: bigint | string | number): BigNumber {
@@ -475,18 +478,11 @@ export class StellarService {
   ): Promise<{ txHash: string; response: rpc.Api.GetTransactionResponse }> {
     const projectBytes = /^[0-9a-fA-F]{64}$/.test(projectId)
       ? Buffer.from(projectId, 'hex')
-      : Buffer.from(
-          require('crypto').createHash('sha256').update(projectId).digest(),
-        );
+      : Buffer.from(createHash('sha256').update(projectId).digest());
     const roundId = options?.roundId ?? 1;
     const commitment =
       options?.commitment ??
-      Buffer.from(
-        require('crypto')
-          .createHash('sha256')
-          .update(`${projectId}:${roundId}:${nonce}`)
-          .digest(),
-      );
+      Buffer.from(createHash('sha256').update(`${projectId}:${roundId}:${nonce}`).digest());
     return this.commitMrvClaim(oracleContractId, projectBytes, roundId, nonce, commitment);
   }
 

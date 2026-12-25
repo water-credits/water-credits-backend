@@ -1,6 +1,6 @@
-import {Address} from '@stellar/stellar-sdk';
+import { Address } from '@stellar/stellar-sdk';
 
-    /**
+/**
  * Struct: RetirementRecord
  */
 export interface RetirementRecord {
@@ -21,7 +21,7 @@ export interface RetirementRecord {
  * Event: CallerAuthorizedEvent
  */
 export interface CallerAuthorizedEventEvent {
-  name: "CallerAuthorizedEvent";
+  name: 'CallerAuthorizedEvent';
   data: {
     caller: string;
     authorized?: boolean;
@@ -32,7 +32,7 @@ export interface CallerAuthorizedEventEvent {
  * Event: RetirementRecordedEvent
  */
 export interface RetirementRecordedEventEvent {
-  name: "RetirementRecordedEvent";
+  name: 'RetirementRecordedEvent';
   data: {
     retiree: string;
     project_id: Uint8Array;
@@ -47,5 +47,4 @@ export interface RetirementRecordedEventEvent {
     timestamp?: bigint;
   };
 }
-    export type ContractEvent = CallerAuthorizedEventEvent | RetirementRecordedEventEvent;
-    
+export type ContractEvent = CallerAuthorizedEventEvent | RetirementRecordedEventEvent;

@@ -90,10 +90,7 @@ export class IndexerService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const intervalMs = this.configService.get<number>(
-      'INDEXER_POLL_INTERVAL_MS',
-      10_000,
-    );
+    const intervalMs = this.configService.get<number>('INDEXER_POLL_INTERVAL_MS', 10_000);
 
     this.logger.log(`IndexerService starting — poll interval ${intervalMs} ms`);
 
@@ -527,9 +524,7 @@ export class IndexerService implements OnModuleInit, OnModuleDestroy {
             .andWhere('project_id = :projectId', { projectId })
             .andWhere('user_id = :userId', { userId: user.id })
             .andWhere('amount = :amount', { amount: Number(event.amount) })
-            .andWhere(
-              `(tx_hash = '' OR tx_hash LIKE 'tx-pending-%' OR tx_hash IS NULL)`,
-            )
+            .andWhere(`(tx_hash = '' OR tx_hash LIKE 'tx-pending-%' OR tx_hash IS NULL)`)
             .execute();
         }
       }

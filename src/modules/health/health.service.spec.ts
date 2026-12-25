@@ -14,7 +14,11 @@ describe('HealthService checkStellar signing_ready', () => {
     signingReady: boolean;
     getLatestLedger?: () => Promise<{ sequence: number }>;
     authRedisPing?: () => Promise<void>;
-    scheduleState?: Partial<{ lastScheduledAt: Date; lastSubmissionCount: number; lastNonceDrift: number | null }> | null;
+    scheduleState?: Partial<{
+      lastScheduledAt: Date;
+      lastSubmissionCount: number;
+      lastNonceDrift: number | null;
+    }> | null;
   }) {
     const getLatestLedger = opts.getLatestLedger ?? (async () => ({ sequence: 100 }));
     const authRedisPing = opts.authRedisPing ?? (async () => undefined);

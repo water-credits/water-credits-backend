@@ -1,6 +1,6 @@
-import {Address, xdr} from '@stellar/stellar-sdk';
+import { Address, xdr } from '@stellar/stellar-sdk';
 
-    /**
+/**
  * Struct: Proposal
  */
 export interface Proposal {
@@ -24,7 +24,7 @@ export interface Proposal {
  * Event: VoteCastEvent
  */
 export interface VoteCastEventEvent {
-  name: "VoteCastEvent";
+  name: 'VoteCastEvent';
   data: {
     proposal_id: bigint;
     voter: string;
@@ -55,7 +55,7 @@ export enum ProposalStatus {
   /**
    * Enum Case: Cancelled
    */
-  Cancelled = 4
+  Cancelled = 4,
 }
 
 /**
@@ -73,7 +73,7 @@ export enum ProtocolAction {
   /**
    * Enum Case: EmergencyUnpause
    */
-  EmergencyUnpause = 2
+  EmergencyUnpause = 2,
 }
 
 /**
@@ -100,7 +100,7 @@ export interface GovernanceConfig {
  * Event: MemberChangedEvent
  */
 export interface MemberChangedEventEvent {
-  name: "MemberChangedEvent";
+  name: 'MemberChangedEvent';
   data: {
     member: string;
     added?: boolean;
@@ -111,7 +111,7 @@ export interface MemberChangedEventEvent {
  * Event: ProposalCreatedEvent
  */
 export interface ProposalCreatedEventEvent {
-  name: "ProposalCreatedEvent";
+  name: 'ProposalCreatedEvent';
   data: {
     proposal_id: bigint;
     proposer: string;
@@ -124,7 +124,7 @@ export interface ProposalCreatedEventEvent {
  * Event: ProposalExecutedEvent
  */
 export interface ProposalExecutedEventEvent {
-  name: "ProposalExecutedEvent";
+  name: 'ProposalExecutedEvent';
   data: {
     proposal_id: bigint;
     executor?: string;
@@ -136,10 +136,14 @@ export interface ProposalExecutedEventEvent {
  * Event: ProposalCancelledEvent
  */
 export interface ProposalCancelledEventEvent {
-  name: "ProposalCancelledEvent";
+  name: 'ProposalCancelledEvent';
   data: {
     proposal_id: bigint;
   };
 }
-    export type ContractEvent = VoteCastEventEvent | MemberChangedEventEvent | ProposalCreatedEventEvent | ProposalExecutedEventEvent | ProposalCancelledEventEvent;
-    
+export type ContractEvent =
+  | VoteCastEventEvent
+  | MemberChangedEventEvent
+  | ProposalCreatedEventEvent
+  | ProposalExecutedEventEvent
+  | ProposalCancelledEventEvent;

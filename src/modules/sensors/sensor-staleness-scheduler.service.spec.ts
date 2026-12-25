@@ -40,7 +40,12 @@ describe('SensorStalenessSchedulerService', () => {
     deviceRepo = { find: jest.fn() };
     gateway = { emitAlert: jest.fn() };
     debounce = { shouldSuppress: jest.fn().mockResolvedValue(false) };
-    recipients = { resolveRecipients: jest.fn().mockResolvedValue([{ userId: 'owner-1', isOwner: true, email: 'owner@example.com' }, { userId: 'verifier-1', isOwner: false }]) };
+    recipients = {
+      resolveRecipients: jest.fn().mockResolvedValue([
+        { userId: 'owner-1', isOwner: true, email: 'owner@example.com' },
+        { userId: 'verifier-1', isOwner: false },
+      ]),
+    };
     notifications = { notifySensorAlert: jest.fn().mockResolvedValue(undefined) };
     configService = {
       get: jest.fn((key: string, fallback?: unknown) => fallback),

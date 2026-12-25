@@ -382,9 +382,7 @@ describe('ProjectsService', () => {
     beforeEach(() => {
       // Spy on the real paginate() so we can control its output without needing
       // a live DB. Individual tests override the resolved value as needed.
-      paginateSpy = jest
-        .spyOn(keysetPaginator, 'paginate')
-        .mockResolvedValue(offsetList([], 0));
+      paginateSpy = jest.spyOn(keysetPaginator, 'paginate').mockResolvedValue(offsetList([], 0));
     });
 
     afterEach(() => {
@@ -681,7 +679,9 @@ describe('ProjectsService', () => {
 
       await service.remove('proj-uuid-1', 'user-uuid-1', UserRole.FARMER);
 
-      expect(projectRepo.softRemove).toHaveBeenCalledWith(expect.objectContaining({ id: 'proj-uuid-1', isActive: false }));
+      expect(projectRepo.softRemove).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'proj-uuid-1', isActive: false }),
+      );
       expect(projectRepo.remove).not.toHaveBeenCalled();
     });
 
@@ -690,12 +690,12 @@ describe('ProjectsService', () => {
       projectRepo.findOne.mockResolvedValue(project);
       retirementRepo.count.mockResolvedValue(2); // 2 confirmed retirements
 
-      await expect(
-        service.remove('proj-uuid-1', 'user-uuid-1', UserRole.FARMER),
-      ).rejects.toThrow(ConflictException);
-      await expect(
-        service.remove('proj-uuid-1', 'user-uuid-1', UserRole.FARMER),
-      ).rejects.toThrow('Cannot delete a project with confirmed retirements');
+      await expect(service.remove('proj-uuid-1', 'user-uuid-1', UserRole.FARMER)).rejects.toThrow(
+        ConflictException,
+      );
+      await expect(service.remove('proj-uuid-1', 'user-uuid-1', UserRole.FARMER)).rejects.toThrow(
+        'Cannot delete a project with confirmed retirements',
+      );
 
       expect(projectRepo.remove).not.toHaveBeenCalled();
       expect(projectRepo.softRemove).not.toHaveBeenCalled();

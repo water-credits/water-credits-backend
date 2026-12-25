@@ -44,7 +44,7 @@ describe('AuthController (e2e)', () => {
     expect(challengePayload).toBeDefined();
 
     // 2. Sign Challenge
-    signature = keypair.sign(Buffer.from(challengePayload)).toString('hex');
+    signature = Buffer.from(keypair.sign(Buffer.from(challengePayload))).toString('hex');
 
     // 3. Register user (since they don't exist yet)
     const registerRes = await request(app.getHttpServer())
@@ -72,7 +72,7 @@ describe('AuthController (e2e)', () => {
     challengePayload = challengeRes.body.challenge;
     
     // Sign new challenge
-    signature = keypair.sign(Buffer.from(challengePayload)).toString('hex');
+    signature = Buffer.from(keypair.sign(Buffer.from(challengePayload))).toString('hex');
 
     // Login
     const loginRes = await request(app.getHttpServer())

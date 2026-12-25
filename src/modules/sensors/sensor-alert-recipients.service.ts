@@ -46,7 +46,11 @@ export class SensorAlertRecipientsService {
 
     if (project?.ownerId) {
       const owner = await this.usersService.findById(project.ownerId).catch(() => null);
-      recipients.set(project.ownerId, { userId: project.ownerId, email: owner?.email ?? undefined, isOwner: true });
+      recipients.set(project.ownerId, {
+        userId: project.ownerId,
+        email: owner?.email ?? undefined,
+        isOwner: true,
+      });
     }
 
     return Array.from(recipients.values());

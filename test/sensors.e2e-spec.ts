@@ -33,7 +33,9 @@ describe('SensorsController (e2e)', () => {
       .send({ wallet: userKeypair.publicKey() })
       .expect(200);
 
-    const signature = userKeypair.sign(Buffer.from(challengeRes.body.challenge)).toString('hex');
+    const signature = Buffer.from(
+      userKeypair.sign(Buffer.from(challengeRes.body.challenge)),
+    ).toString('hex');
 
     const authRes = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
@@ -88,7 +90,9 @@ describe('SensorsController (e2e)', () => {
     
     // Build payload to sign (deviceId|timestamp|ph|turbidity|dissolvedOxygen|flowRate|nitrogen|phosphorus|temperature)
     const payload = `${deviceId}|${timestamp}|7.5||||||22.5`;
-    const signature = deviceKeypair.sign(Buffer.from(payload, 'utf-8')).toString('base64');
+    const signature = Buffer.from(deviceKeypair.sign(Buffer.from(payload, 'utf-8'))).toString(
+      'base64',
+    );
 
     const readingRes = await request(app.getHttpServer())
       .post('/api/v1/sensors/readings')

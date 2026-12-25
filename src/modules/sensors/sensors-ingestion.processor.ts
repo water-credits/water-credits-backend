@@ -253,7 +253,14 @@ export class SensorsIngestionProcessor {
     try {
       const recipients = await this.recipients.resolveRecipients(projectId);
       await Promise.all(
-        recipients.map((r) => this.notifications.notifySensorAlert(r.userId, projectId, alert, r.isOwner ? r.email : undefined)),
+        recipients.map((r) =>
+          this.notifications.notifySensorAlert(
+            r.userId,
+            projectId,
+            alert,
+            r.isOwner ? r.email : undefined,
+          ),
+        ),
       );
     } catch (err) {
       this.logger.error(

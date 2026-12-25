@@ -1,5 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  ForbiddenException,
+  ConflictException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { getQueueToken } from '@nestjs/bull';
@@ -1522,9 +1527,9 @@ describe('SensorsService — rotateDeviceApiKey', () => {
   it('throws NotFoundException when device does not exist', async () => {
     deviceRepo.findOne.mockResolvedValue(null);
 
-    await expect(
-      service.rotateDeviceApiKey('nonexistent', 'owner-1', 'farmer'),
-    ).rejects.toThrow(NotFoundException);
+    await expect(service.rotateDeviceApiKey('nonexistent', 'owner-1', 'farmer')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   it('throws ForbiddenException when caller does not own the project', async () => {
@@ -1536,9 +1541,9 @@ describe('SensorsService — rotateDeviceApiKey', () => {
     } as SensorDevice;
     deviceRepo.findOne.mockResolvedValue(device);
 
-    await expect(
-      service.rotateDeviceApiKey('device-uuid-1', 'user-b', 'farmer'),
-    ).rejects.toThrow(ForbiddenException);
+    await expect(service.rotateDeviceApiKey('device-uuid-1', 'user-b', 'farmer')).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 
   it('allows rotation when caller has a privileged role (admin)', async () => {
@@ -1586,8 +1591,8 @@ describe('SensorsService — rotateDeviceApiKey', () => {
 
     await service.rotateDeviceApiKey('device-uuid-1', 'owner-1', 'farmer');
 
-    await expect(
-      service.rotateDeviceApiKey('device-uuid-1', 'owner-1', 'farmer'),
-    ).rejects.toThrow(ConflictException);
+    await expect(service.rotateDeviceApiKey('device-uuid-1', 'owner-1', 'farmer')).rejects.toThrow(
+      ConflictException,
+    );
   });
 });

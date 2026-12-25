@@ -1,10 +1,10 @@
-import {Address} from '@stellar/stellar-sdk';
+import { Address } from '@stellar/stellar-sdk';
 
-    /**
+/**
  * Event: BurnEvent
  */
 export interface BurnEventEvent {
-  name: "BurnEvent";
+  name: 'BurnEvent';
   data: {
     from: string;
     amount: bigint;
@@ -15,7 +15,7 @@ export interface BurnEventEvent {
  * Event: PausedEvent
  */
 export interface PausedEventEvent {
-  name: "PausedEvent";
+  name: 'PausedEvent';
   data: {
     caller?: string;
     paused?: boolean;
@@ -26,7 +26,7 @@ export interface PausedEventEvent {
  * Event: RetireEvent
  */
 export interface RetireEventEvent {
-  name: "RetireEvent";
+  name: 'RetireEvent';
   data: {
     holder: string;
     amount?: bigint;
@@ -42,7 +42,7 @@ export interface RetireEventEvent {
  * Event: ApproveEvent
  */
 export interface ApproveEventEvent {
-  name: "ApproveEvent";
+  name: 'ApproveEvent';
   data: {
     from: string;
     spender: string;
@@ -55,7 +55,7 @@ export interface ApproveEventEvent {
  * Event: TransferEvent
  */
 export interface TransferEventEvent {
-  name: "TransferEvent";
+  name: 'TransferEvent';
   data: {
     from: string;
     to: string;
@@ -87,7 +87,7 @@ export interface CreditMetadata {
  * Event: MintVerifiedEvent
  */
 export interface MintVerifiedEventEvent {
-  name: "MintVerifiedEvent";
+  name: 'MintVerifiedEvent';
   data: {
     to: string;
     amount?: bigint;
@@ -100,7 +100,7 @@ export interface MintVerifiedEventEvent {
  * Event: AdminProposedEvent
  */
 export interface AdminProposedEventEvent {
-  name: "AdminProposedEvent";
+  name: 'AdminProposedEvent';
   data: {
     current_admin: string;
     new_admin?: string;
@@ -128,11 +128,18 @@ export interface RetirementCertificate {
  * Event: AdminTransferredEvent
  */
 export interface AdminTransferredEventEvent {
-  name: "AdminTransferredEvent";
+  name: 'AdminTransferredEvent';
   data: {
     old_admin: string;
     new_admin?: string;
   };
 }
-    export type ContractEvent = BurnEventEvent | PausedEventEvent | RetireEventEvent | ApproveEventEvent | TransferEventEvent | MintVerifiedEventEvent | AdminProposedEventEvent | AdminTransferredEventEvent;
-    
+export type ContractEvent =
+  | BurnEventEvent
+  | PausedEventEvent
+  | RetireEventEvent
+  | ApproveEventEvent
+  | TransferEventEvent
+  | MintVerifiedEventEvent
+  | AdminProposedEventEvent
+  | AdminTransferredEventEvent;

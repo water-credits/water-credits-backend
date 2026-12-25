@@ -16,6 +16,27 @@
 
 ---
 
+## 📋 Table of Contents
+
+- [Overview](#-overview)
+- [Architecture](#-architecture)
+- [Module Reference](#-module-reference)
+- [Database Schema](#-database-schema)
+- [API Reference](#-api-reference)
+- [Queue Architecture](#-queue-architecture)
+- [Stellar Integration](#-stellar-integration)
+- [WebSocket Events](#-websocket-events)
+- [Authentication Flow](#-authentication-flow)
+- [Environment Configuration](#-environment-configuration)
+- [Deployment & Local Setup](#-deployment--local-setup)
+- [Testing Strategy](#-testing-strategy)
+- [Security](#-security)
+- [Contributing](#-contributing)
+- [Contact](#-contact)
+- [License](#-license)
+
+---
+
 ## 🌊 Overview
 
 `water-credits-backend` connects real-world watershed IoT telemetry to the five Soroban Protocol 30 contracts in `water-credits-contracts`:
@@ -26,26 +47,130 @@
 - **Public ESG Certificate Verification:** Unauthenticated `GET /api/v1/credits/certificates/:id/verify` endpoint lets auditors and buyers verify retired m³ volumes, VWBA methodologies, IPFS certificates, and live Stellar Expert transaction links.
 - **Soroban Event Indexer:** Polls `rpc.Server.getEvents()` with durable ledger cursors and decodes standard SEP-41 (`transfer`, `approve`, `burn`) and `#[contractevent]` (`mint`, `retire`, `round_finalized`, `proposal_executed`, `vote_cast`) events.
 
+### What This Backend Is NOT
+- **Not a blockchain node** — Talks to Stellar Horizon & Soroban RPC.
+- **Not a custodial wallet** — User private keys never touch this server.
+- **Not the source of truth** — Final settlement happens on Soroban; PostgreSQL acts as an indexed query/analytics cache.
+
 ---
 
-## 🔌 Key Stellar & MRV API Endpoints
+## 🏗️ Architecture
+
+```
+Angular Frontend / ESG Auditors
+   │  REST (JWT + Public Verify) & Socket.IO (/notifications)
+   ▼
+NestJS Application (Helmet, CORS, Throttler, ValidationPipe)
+   ├── Auth & Users       (Stellar Ed25519 challenge-response + JWT)
+   ├── Projects           (Watershed CRUD, soft deletes, HydroBASINS metadata)
+   ├── Sensors            (Ed25519 device signature verification, Bull ingestion, staleness cron)
+   ├── Oracle (MRV)       (VWBA v2.0 MRV engine, Bull submission queue, commit-reveal)
+   ├── Credits            (SEP-41 balances, non-custodial prepare/submit retire, IPFS certs)
+   ├── Governance         (Council proposals, percentage quorum, timelock sync)
+   ├── Indexer            (Durable ledger cursor polling Soroban rpc.Server.getEvents)
+   ├── Analytics          (Redis-cached protocol & watershed metrics)
+   └── Notifications      (WebSocket + Nodemailer SMTP)
+         │
+         ├── PostgreSQL 15 (TypeORM + SQL migrations)
+         ├── Redis 7       (Bull queues + Socket.IO Redis adapter + analytics cache)
+         └── Stellar Soroban RPC (Protocol 30 + IPFS/Pinata)
+```
+
+---
+
+## 📦 Module Reference
+
+| Module | Directory | Responsibility |
+|---|---|---|
+| **Auth** | `src/modules/auth` | Stellar wallet challenge-response (`POST /auth/challenge`, `login`, `register`, `refresh`) |
+| **Users** | `src/modules/users` | User profiles, KYC eligibility counts, role management (`buyer`, `farmer`, `developer`, `oracle`, `admin`) |
+| **Projects** | `src/modules/projects` | Watershed project lifecycle (`draft` → `registered` → `baseline` → `active` → `completed`), soft deletes |
+| **Sensors** | `src/modules/sensors` | IoT device registration, API key hashing, Ed25519 reading verification, batching, staleness alerts |
+| **Oracle** | `src/modules/oracle` | WRI VWBA v2.0 `CreditScoringService`, `OracleSchedulerService` cron, `OracleProcessor` Bull worker |
+| **Credits** | `src/modules/credits` | On-chain SEP-41 stats, non-custodial `prepareRetirement` / `submitSignedRetirement`, IPFS certificate pinning, public `verifyCertificate` |
+| **Governance** | `src/modules/governance` | Proposals, voting, quorum evaluation, scheduled config changes |
+| **Stellar** | `src/modules/stellar` | `@stellar/stellar-sdk@17.5.0` `rpc.Server` client, generated WASM bindings, XDR builders |
+| **Indexer** | `src/modules/indexer` | Durable ledger-cursor event polling and idempotent DB synchronization |
+| **Analytics** | `src/modules/analytics` | Overview stats, credit issuance/retirement time series |
+| **Notifications** | `src/modules/notifications` | Socket.IO gateway & SMTP email alerts |
+| **Health** | `src/modules/health` | `GET /api/v1/health` (DB, Redis, Soroban indexer lag) |
+
+---
+
+## 🗄️ Database Schema
+
+Managed via sequential SQL migrations in `src/migrations/` (`001` through `020`):
+- `users` & `user_audit_log`
+- `projects` (with `credit_token_address`, `contract_id`, `deleted_at` soft delete)
+- `sensor_devices`, `sensor_readings` (with replay-protection uniqueness), `reading_batches`
+- `oracle_submissions`, `oracle_schedule_state`
+- `retirements` (with `tx_hash`, `certificate_ipfs_uri`, keyset pagination index)
+- `proposals`, `proposal_votes`, `governance_config` (singleton row), `governance_config_changes`
+- `indexer_cursor`
+
+---
+
+## 📡 API Reference
+
+Base prefix: `/api/v1` (Swagger UI available at `/api/docs` in development).
 
 | Endpoint | Auth | Description |
 |---|---|---|
-| `GET /api/v1/credits` | Bearer | Global credit overview combining DB records & live SEP-41 on-chain `total_supply`/`total_retired` |
-| `GET /api/v1/credits/projects/:projectId` | Bearer | Project-level SEP-41 balances, supply, and retirement history |
-| `POST /api/v1/credits/retire/prepare` | Bearer | Validates on-chain SEP-41 balance and returns unsigned `retire()` Soroban XDR + `networkPassphrase` |
-| `POST /api/v1/credits/retire/submit` | Bearer | Broadcasts wallet-signed retirement XDR to Stellar and confirms the retirement record |
-| `GET /api/v1/credits/certificates/:id/verify` | **Public** | Verifies a Water Stewardship Certificate by UUID or Stellar tx hash (returns Stellar Expert & IPFS links) |
-| `POST /api/v1/sensors/readings` | Device Key | Ingests Ed25519-signed watershed IoT readings with replay protection |
-| `POST /api/v1/oracle/trigger` | Admin/Oracle | Runs VWBA v2.0 MRV aggregation and queues `mrv_oracle` submission |
-| `GET /api/v1/health` | Public | API, PostgreSQL, Redis, and Soroban event indexer lag health |
+| `POST /auth/challenge` | Public | Request Ed25519 login challenge for a Stellar wallet |
+| `POST /auth/login` | Public | Verify signed challenge and issue JWT + refresh token |
+| `GET /projects` | Public | List watershed restoration projects (keyset paginated) |
+| `POST /projects` | Bearer | Create a new watershed project |
+| `POST /sensors/readings` | Device Key | Ingest Ed25519-signed IoT sensor reading |
+| `POST /oracle/trigger` | Admin/Oracle | Run VWBA v2.0 MRV assessment and queue `mrv_oracle` submission |
+| `GET /credits` | Bearer | Global credit overview combining DB & live SEP-41 `total_supply`/`total_retired` |
+| `GET /credits/projects/:projectId` | Bearer | Project-level SEP-41 balances, supply, and retirement history |
+| `POST /credits/retire/prepare` | Bearer | Validate SEP-41 balance and return unsigned `retire()` Soroban XDR + `networkPassphrase` |
+| `POST /credits/retire/submit` | Bearer | Broadcast wallet-signed retirement XDR to Stellar and confirm record |
+| `GET /credits/certificates/:id/verify` | **Public** | Verify a Water Stewardship Certificate by UUID or Stellar tx hash |
+| `GET /credits/total-retired` | Public | Global retired credit total |
+| `GET /governance/proposals` | Bearer | List governance proposals |
+| `GET /health` | Public | API, PostgreSQL, Redis, and Soroban event indexer lag health |
 
 ---
 
-## 🌐 Live Stellar Testnet Configuration
+## ⚡ Queue Architecture
 
-Pre-configured in [.env.example](.env.example) against Protocol 30 Testnet:
+Powered by **Bull** (`@nestjs/bull`) backed by Redis:
+- `sensor-ingestion`: Validates and batches incoming IoT readings.
+- `oracle-submit`: Runs `OracleProcessor` (`concurrency: 1`) with config snapshots and nonce reconciliation.
+- `retirements`: Runs post-confirmation IPFS Stewardship Certificate pinning and user notifications.
+
+---
+
+## ⭐ Stellar Integration
+
+- **SDK:** `@stellar/stellar-sdk@17.5.0` (`rpc.Server`, `Horizon.Server`, `TransactionBuilder`, `Contract`).
+- **Typed Contract Bindings:** Auto-generated into `src/modules/stellar/bindings/{credit_token,project_registry,mrv_oracle,retirement_registry,governance}/`.
+- **7-Decimal SEP-41 Stroops:** `StellarService.toStroops()` / `fromStroops()` convert cleanly between human m³ credits and on-chain `i128` stroops (`10_000_000` = `1 m³`).
+
+---
+
+## 🔌 WebSocket Events
+
+Socket.IO namespace `/notifications` (authenticated via JWT query handshake, backed by `@socket.io/redis-adapter` with graceful in-memory fallback):
+- `sensor:reading` — Live validated reading for subscribed project rooms
+- `sensor:alert` — Threshold breach or staleness alert
+- `credit:minted` / `credit:retired` — Indexed on-chain credit events
+
+---
+
+## 🔐 Authentication Flow
+
+1. Client calls `POST /api/v1/auth/challenge` with `{ wallet: "G..." }`.
+2. Backend stores a short-lived nonce challenge in Redis.
+3. User signs the challenge with their Stellar wallet (Freighter, LOBSTR, xBull).
+4. Client calls `POST /api/v1/auth/login` (or `/register`), backend verifies the Ed25519 signature via `Keypair.fromPublicKey(wallet).verify(...)` and issues JWT + refresh tokens.
+
+---
+
+## 🔧 Environment Configuration
+
+Pre-configured in [.env.example](.env.example) for Protocol 30 Testnet:
 
 ```env
 STELLAR_NETWORK=testnet
@@ -61,23 +186,23 @@ CONTRACT_GOVERNANCE=CDBGDYJT2GHTGDBZEKYU6BL3KXKBEEH7A3ITPBPSYV3KNBZ4TKOJPUHN
 
 ---
 
-## 🛠️ Local Setup, Build & Test
+## 🚢 Deployment & Local Setup
 
 ```bash
 cp .env.example .env
 npm install
 
+# Run database migrations
+npm run migration:run
+
 # Build NestJS application
 npm run build
-
-# Run full Jest unit test suite (47 suites, 671 tests)
-npm test
 
 # Start development server
 npm run start:dev
 ```
 
-### Regenerating Contract Bindings After Contract Updates
+### Regenerating Contract Bindings
 
 ```bash
 for c in credit_token project_registry mrv_oracle retirement_registry governance; do
@@ -87,6 +212,54 @@ for c in credit_token project_registry mrv_oracle retirement_registry governance
     --overwrite
 done
 ```
+
+---
+
+## 🧪 Testing Strategy
+
+```bash
+# Run full Jest unit test suite (47 suites, 671 tests)
+npm test
+
+# Run E2E tests (requires Postgres + Redis)
+npm run test:e2e
+
+# Lint & Prettier format check
+npm run lint
+npm run format
+```
+
+---
+
+## 🛡️ Security
+
+| Area | Implementation |
+|---|---|
+| **Authentication** | Stellar Ed25519 wallet challenge-response + JWT |
+| **Authorization** | Role-based guards (`@Roles('admin')`, `@Public()`) |
+| **Non-Custodial Signing** | User `retire()` & `vote()` XDRs signed client-side only |
+| **Rate Limiting & Headers** | `@nestjs/throttler`, `helmet`, strict CORS whitelist |
+| **Validation & SQL** | `class-validator` DTOs + TypeORM parameterized queries |
+| **Device Auth** | Hashed device API keys + Ed25519 reading signatures + replay protection |
+
+See [SECURITY.md](SECURITY.md) for responsible disclosure.
+
+---
+
+## 🤝 Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+## 📬 Contact
+
+| Channel | Details |
+|---|---|
+| **GitHub Issues** | [water-credits-backend/issues](https://github.com/water-credits/water-credits-backend/issues) |
+| **Telegram** | [@Escelit](https://t.me/Escelit) |
+| **Email** | [ogazipromise81@gmail.com](mailto:ogazipromise81@gmail.com) |
+| **Security vulnerabilities** | See [SECURITY.md](SECURITY.md) |
 
 ---
 

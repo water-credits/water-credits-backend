@@ -142,11 +142,7 @@ describe('GovernanceController', () => {
         controller.updateConfig(updates as any, 'GADMIN', UserRole.ADMIN, 'true'),
       ).rejects.toThrow(ForbiddenException);
 
-      expect(service.emergencyConfigUpdate).toHaveBeenCalledWith(
-        'GADMIN',
-        updates,
-        UserRole.ADMIN,
-      );
+      expect(service.emergencyConfigUpdate).toHaveBeenCalledWith('GADMIN', updates, UserRole.ADMIN);
     });
   });
 

@@ -499,7 +499,9 @@ describe('OracleSchedulerService', () => {
     it('persists the drift value returned by detectNonceDrift', async () => {
       const { scheduler, scheduleStateRepo } = await buildHarness({
         batches: [],
-        oracleService: { detectNonceDrift: jest.fn(async () => 3) } as unknown as Partial<OracleService>,
+        oracleService: {
+          detectNonceDrift: jest.fn(async () => 3),
+        } as unknown as Partial<OracleService>,
       });
 
       await scheduler.runSubmissionCycle();
@@ -517,7 +519,9 @@ describe('OracleSchedulerService', () => {
     it('persists null when detectNonceDrift returns null (RPC failure)', async () => {
       const { scheduler, scheduleStateRepo } = await buildHarness({
         batches: [],
-        oracleService: { detectNonceDrift: jest.fn(async () => null) } as unknown as Partial<OracleService>,
+        oracleService: {
+          detectNonceDrift: jest.fn(async () => null),
+        } as unknown as Partial<OracleService>,
       });
 
       await scheduler.runSubmissionCycle();

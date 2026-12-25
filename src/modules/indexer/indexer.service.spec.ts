@@ -358,7 +358,7 @@ describe('IndexerService', () => {
     });
   });
 
-    // ── Retirement confirmation matching ─────────────────────────────────
+  // ── Retirement confirmation matching ─────────────────────────────────
 
   describe('credit:retire confirmation matching', () => {
     const retireDecoded: DecodedEvent = {
@@ -396,8 +396,9 @@ describe('IndexerService', () => {
       ]);
       (mockDataSource.createQueryBuilder as jest.Mock).mockReturnValue(qbMock);
 
-      await (service as unknown as { processEvents: (events: DecodedEvent[]) => Promise<void> })
-        .processEvents([retireDecoded]);
+      await (
+        service as unknown as { processEvents: (events: DecodedEvent[]) => Promise<void> }
+      ).processEvents([retireDecoded]);
 
       expect(userRepo.findOne).toHaveBeenCalledWith({
         where: { wallet: 'GFROM...' },
@@ -419,8 +420,9 @@ describe('IndexerService', () => {
       (mockDataSource.query as jest.Mock).mockResolvedValue([{ id: 'project-1' }]);
       (userRepo.findOne as jest.Mock).mockResolvedValue(null);
 
-      await (service as unknown as { processEvents: (events: DecodedEvent[]) => Promise<void> })
-        .processEvents([retireDecoded]);
+      await (
+        service as unknown as { processEvents: (events: DecodedEvent[]) => Promise<void> }
+      ).processEvents([retireDecoded]);
 
       expect(warnSpy).toHaveBeenCalledWith(
         expect.stringContaining('No user found for retirement wallet'),
@@ -457,8 +459,9 @@ describe('IndexerService', () => {
       ]);
       (mockDataSource.createQueryBuilder as jest.Mock).mockReturnValue(qbMock);
 
-      await (service as unknown as { processEvents: (events: DecodedEvent[]) => Promise<void> })
-        .processEvents([retireDecoded]);
+      await (
+        service as unknown as { processEvents: (events: DecodedEvent[]) => Promise<void> }
+      ).processEvents([retireDecoded]);
 
       expect(warnSpy).toHaveBeenCalledWith(
         expect.stringContaining('Multiple pending retirements matched'),
@@ -496,13 +499,10 @@ describe('IndexerService', () => {
         .mockResolvedValueOnce([{ id: 'vote-uuid-1' }]) // INSERT ... RETURNING id
         .mockResolvedValueOnce([]); // UPDATE
       (mockDataSource.transaction as jest.Mock).mockImplementation(
-        async (cb: (manager: { query: jest.Mock }) => unknown) =>
-          cb({ query: managerQuery }),
+        async (cb: (manager: { query: jest.Mock }) => unknown) => cb({ query: managerQuery }),
       );
 
-      await (service as unknown as { processEvents: ProcessEvents }).processEvents([
-        voteDecoded,
-      ]);
+      await (service as unknown as { processEvents: ProcessEvents }).processEvents([voteDecoded]);
 
       expect(managerQuery).toHaveBeenNthCalledWith(
         1,
@@ -533,8 +533,7 @@ describe('IndexerService', () => {
         .mockResolvedValueOnce([{ id: 'vote-uuid-1' }])
         .mockResolvedValueOnce([]);
       (mockDataSource.transaction as jest.Mock).mockImplementation(
-        async (cb: (manager: { query: jest.Mock }) => unknown) =>
-          cb({ query: managerQuery }),
+        async (cb: (manager: { query: jest.Mock }) => unknown) => cb({ query: managerQuery }),
       );
 
       const againstVote: DecodedEvent = {
@@ -543,9 +542,7 @@ describe('IndexerService', () => {
         value: { support: false },
       };
 
-      await (service as unknown as { processEvents: ProcessEvents }).processEvents([
-        againstVote,
-      ]);
+      await (service as unknown as { processEvents: ProcessEvents }).processEvents([againstVote]);
 
       expect(managerQuery).toHaveBeenNthCalledWith(
         2,
@@ -564,13 +561,10 @@ describe('IndexerService', () => {
 
       const managerQuery = jest.fn().mockResolvedValueOnce([]); // no rows inserted — duplicate
       (mockDataSource.transaction as jest.Mock).mockImplementation(
-        async (cb: (manager: { query: jest.Mock }) => unknown) =>
-          cb({ query: managerQuery }),
+        async (cb: (manager: { query: jest.Mock }) => unknown) => cb({ query: managerQuery }),
       );
 
-      await (service as unknown as { processEvents: ProcessEvents }).processEvents([
-        voteDecoded,
-      ]);
+      await (service as unknown as { processEvents: ProcessEvents }).processEvents([voteDecoded]);
 
       // Only the INSERT was attempted; the UPDATE increment must be skipped.
       expect(managerQuery).toHaveBeenCalledTimes(1);
@@ -599,8 +593,7 @@ describe('IndexerService', () => {
           cb({ query: managerQuerySecond }),
         );
 
-      const processEvents = (service as unknown as { processEvents: ProcessEvents })
-        .processEvents;
+      const processEvents = (service as unknown as { processEvents: ProcessEvents }).processEvents;
       await processEvents.call(service, [voteDecoded]);
       await processEvents.call(service, [voteDecoded]);
 
@@ -612,9 +605,7 @@ describe('IndexerService', () => {
       const warnSpy = jest.spyOn(service['logger'], 'warn').mockImplementation(() => {});
       (proposalRepo.findOne as jest.Mock).mockResolvedValue(null);
 
-      await (service as unknown as { processEvents: ProcessEvents }).processEvents([
-        voteDecoded,
-      ]);
+      await (service as unknown as { processEvents: ProcessEvents }).processEvents([voteDecoded]);
 
       expect(warnSpy).toHaveBeenCalledWith(
         expect.stringContaining('No matching proposal for onChainProposalId'),

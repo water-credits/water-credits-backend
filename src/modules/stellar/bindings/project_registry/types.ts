@@ -1,10 +1,10 @@
-import {Address} from '@stellar/stellar-sdk';
+import { Address } from '@stellar/stellar-sdk';
 
-    /**
+/**
  * Event: ProjectCapUpdatedEvent
  */
 export interface ProjectCapUpdatedEventEvent {
-  name: "ProjectCapUpdatedEvent";
+  name: 'ProjectCapUpdatedEvent';
   data: {
     project_id: Uint8Array;
     new_annual_cap_m3?: bigint;
@@ -15,7 +15,7 @@ export interface ProjectCapUpdatedEventEvent {
  * Event: ProjectRegisteredEvent
  */
 export interface ProjectRegisteredEventEvent {
-  name: "ProjectRegisteredEvent";
+  name: 'ProjectRegisteredEvent';
   data: {
     project_id: Uint8Array;
     owner: string;
@@ -33,7 +33,7 @@ export interface ProjectRegisteredEventEvent {
  * Event: ProjectOwnerChangedEvent
  */
 export interface ProjectOwnerChangedEventEvent {
-  name: "ProjectOwnerChangedEvent";
+  name: 'ProjectOwnerChangedEvent';
   data: {
     project_id: Uint8Array;
     old_owner?: string;
@@ -45,7 +45,7 @@ export interface ProjectOwnerChangedEventEvent {
  * Event: ProjectStatusChangedEvent
  */
 export interface ProjectStatusChangedEventEvent {
-  name: "ProjectStatusChangedEvent";
+  name: 'ProjectStatusChangedEvent';
   data: {
     project_id: Uint8Array;
     old_status?: string;
@@ -91,5 +91,8 @@ export interface ProjectInfo {
   status: string;
   vintage_year: number;
 }
-    export type ContractEvent = ProjectCapUpdatedEventEvent | ProjectRegisteredEventEvent | ProjectOwnerChangedEventEvent | ProjectStatusChangedEventEvent;
-    
+export type ContractEvent =
+  | ProjectCapUpdatedEventEvent
+  | ProjectRegisteredEventEvent
+  | ProjectOwnerChangedEventEvent
+  | ProjectStatusChangedEventEvent;

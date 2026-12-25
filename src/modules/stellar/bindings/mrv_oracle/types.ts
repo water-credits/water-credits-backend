@@ -1,6 +1,6 @@
-import {Address} from '@stellar/stellar-sdk';
+import { Address } from '@stellar/stellar-sdk';
 
-    /**
+/**
  * Struct: StakeInfo
  */
 export interface StakeInfo {
@@ -36,7 +36,7 @@ export enum RoundPhase {
   /**
    * Enum Case: Rejected
    */
-  Rejected = 5
+  Rejected = 5,
 }
 
 /**
@@ -152,7 +152,7 @@ export interface VerifiedClaim {
  * Event: RoundOpenedEvent
  */
 export interface RoundOpenedEventEvent {
-  name: "RoundOpenedEvent";
+  name: 'RoundOpenedEvent';
   data: {
     project_id: Uint8Array;
     round_id: bigint;
@@ -166,7 +166,7 @@ export interface RoundOpenedEventEvent {
  * Event: ClaimRevealedEvent
  */
 export interface ClaimRevealedEventEvent {
-  name: "ClaimRevealedEvent";
+  name: 'ClaimRevealedEvent';
   data: {
     project_id: Uint8Array;
     verifier: string;
@@ -180,7 +180,7 @@ export interface ClaimRevealedEventEvent {
  * Event: RoundDisputedEvent
  */
 export interface RoundDisputedEventEvent {
-  name: "RoundDisputedEvent";
+  name: 'RoundDisputedEvent';
   data: {
     project_id: Uint8Array;
     round_id: bigint;
@@ -193,7 +193,7 @@ export interface RoundDisputedEventEvent {
  * Event: RoundRejectedEvent
  */
 export interface RoundRejectedEventEvent {
-  name: "RoundRejectedEvent";
+  name: 'RoundRejectedEvent';
   data: {
     project_id: Uint8Array;
     round_id: bigint;
@@ -205,7 +205,7 @@ export interface RoundRejectedEventEvent {
  * Event: ClaimCommittedEvent
  */
 export interface ClaimCommittedEventEvent {
-  name: "ClaimCommittedEvent";
+  name: 'ClaimCommittedEvent';
   data: {
     project_id: Uint8Array;
     verifier: string;
@@ -219,7 +219,7 @@ export interface ClaimCommittedEventEvent {
  * Event: RoundFinalizedEvent
  */
 export interface RoundFinalizedEventEvent {
-  name: "RoundFinalizedEvent";
+  name: 'RoundFinalizedEvent';
   data: {
     project_id: Uint8Array;
     round_id: bigint;
@@ -235,7 +235,7 @@ export interface RoundFinalizedEventEvent {
  * Event: VerifierStakedEvent
  */
 export interface VerifierStakedEventEvent {
-  name: "VerifierStakedEvent";
+  name: 'VerifierStakedEvent';
   data: {
     verifier: string;
     amount?: bigint;
@@ -246,7 +246,7 @@ export interface VerifierStakedEventEvent {
  * Event: VerifierSlashedEvent
  */
 export interface VerifierSlashedEventEvent {
-  name: "VerifierSlashedEvent";
+  name: 'VerifierSlashedEvent';
   data: {
     verifier: string;
     amount?: bigint;
@@ -258,7 +258,7 @@ export interface VerifierSlashedEventEvent {
  * Event: RoundPendingChallengeEvent
  */
 export interface RoundPendingChallengeEventEvent {
-  name: "RoundPendingChallengeEvent";
+  name: 'RoundPendingChallengeEvent';
   data: {
     project_id: Uint8Array;
     round_id: bigint;
@@ -267,5 +267,13 @@ export interface RoundPendingChallengeEventEvent {
     challenge_ends_at?: bigint;
   };
 }
-    export type ContractEvent = RoundOpenedEventEvent | ClaimRevealedEventEvent | RoundDisputedEventEvent | RoundRejectedEventEvent | ClaimCommittedEventEvent | RoundFinalizedEventEvent | VerifierStakedEventEvent | VerifierSlashedEventEvent | RoundPendingChallengeEventEvent;
-    
+export type ContractEvent =
+  | RoundOpenedEventEvent
+  | ClaimRevealedEventEvent
+  | RoundDisputedEventEvent
+  | RoundRejectedEventEvent
+  | ClaimCommittedEventEvent
+  | RoundFinalizedEventEvent
+  | VerifierStakedEventEvent
+  | VerifierSlashedEventEvent
+  | RoundPendingChallengeEventEvent;

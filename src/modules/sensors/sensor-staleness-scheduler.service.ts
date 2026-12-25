@@ -144,7 +144,12 @@ export class SensorStalenessSchedulerService {
       const recipients = await this.recipients.resolveRecipients(device.projectId);
       await Promise.all(
         recipients.map((r) =>
-          this.notifications.notifySensorAlert(r.userId, device.projectId, alert, r.isOwner ? r.email : undefined),
+          this.notifications.notifySensorAlert(
+            r.userId,
+            device.projectId,
+            alert,
+            r.isOwner ? r.email : undefined,
+          ),
         ),
       );
     } catch (err) {

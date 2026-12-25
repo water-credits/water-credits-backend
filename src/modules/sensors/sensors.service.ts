@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+  Logger,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import { ConfigService } from '@nestjs/config';
@@ -132,9 +138,7 @@ export class SensorsService {
     const lastRotation = this.lastRotationAt.get(device.id);
     if (lastRotation && now - lastRotation < ROTATION_WINDOW_MS) {
       const retryAfter = Math.ceil((ROTATION_WINDOW_MS - (now - lastRotation)) / 1000);
-      throw new ConflictException(
-        `Key rotation rate-limited. Try again in ${retryAfter} seconds.`,
-      );
+      throw new ConflictException(`Key rotation rate-limited. Try again in ${retryAfter} seconds.`);
     }
 
     const { plaintext, hash } = await generateDeviceApiKey(device.deviceId);

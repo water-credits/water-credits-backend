@@ -5,7 +5,7 @@ module.exports = tseslint.config(
   ...tseslint.configs.recommended,
   eslintPluginPrettierRecommended,
   {
-    ignores: ['.eslintrc.js', 'dist'],
+    ignores: ['.eslintrc.js', 'dist', 'src/modules/stellar/bindings/**'],
   },
   {
     files: ['**/*.ts'],

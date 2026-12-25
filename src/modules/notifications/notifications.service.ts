@@ -92,7 +92,12 @@ export class NotificationsService {
     );
   }
 
-  async notifySensorAlert(userId: string, projectId: string, alert: Record<string, unknown>, emailAddress?: string) {
+  async notifySensorAlert(
+    userId: string,
+    projectId: string,
+    alert: Record<string, unknown>,
+    emailAddress?: string,
+  ) {
     const notification = await this.createNotification(
       userId,
       NotificationType.SENSOR_ALERT,

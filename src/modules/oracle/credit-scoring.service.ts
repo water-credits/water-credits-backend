@@ -121,8 +121,7 @@ export class CreditScoringService {
         netAdditionalM3 = new BigNumber(Math.max(0, retainedM3 - baselineM3));
         treatedVolumeM3 = Math.max(0, outflowLps) * (periodSeconds / 1000);
       } else if (methodologyId === 'VWBA-2.0-AGRI-DRIP') {
-        const baselineM3PerHaDay =
-          this.coerce(readings['baselineIrrigationM3PerHaDay']) ?? 45;
+        const baselineM3PerHaDay = this.coerce(readings['baselineIrrigationM3PerHaDay']) ?? 45;
         const actualMeteredM3 = this.coerce(readings['meteredIrrigationM3']) ?? 0;
         const returnFlowFactor = Math.min(
           1,
@@ -167,10 +166,7 @@ export class CreditScoringService {
         : 0n;
 
     const netAdditionalStroops = BigInt(
-      netAdditionalM3
-        .multipliedBy(STROOPS_PER_M3)
-        .integerValue(BigNumber.ROUND_FLOOR)
-        .toFixed(0),
+      netAdditionalM3.multipliedBy(STROOPS_PER_M3).integerValue(BigNumber.ROUND_FLOOR).toFixed(0),
     );
 
     const evidenceBundle: Record<string, unknown> = {
