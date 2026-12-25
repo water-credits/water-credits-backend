@@ -19,6 +19,7 @@ type QueryBuilderMock = {
   orderBy: jest.Mock;
   limit: jest.Mock;
   innerJoin: jest.Mock;
+  setParameters: jest.Mock;
   getRawMany: jest.Mock;
   getRawOne: jest.Mock;
 };
@@ -34,6 +35,7 @@ function makeQueryBuilder(): QueryBuilderMock {
   qb.orderBy = jest.fn().mockReturnValue(qb);
   qb.limit = jest.fn().mockReturnValue(qb);
   qb.innerJoin = jest.fn().mockReturnValue(qb);
+  qb.setParameters = jest.fn().mockReturnValue(qb);
   qb.getRawMany = jest.fn();
   qb.getRawOne = jest.fn();
   return qb as unknown as QueryBuilderMock;
@@ -762,6 +764,47 @@ describe('AnalyticsService', () => {
       const result = await service.getTopRetirees(1);
 
       expect(result[0].totalRetired).toBeCloseTo(777.77);
+    });
+  });
+
+  describe('oracle telemetry methods', () => {
+    it('maps oracle submissions into node health and derives anomalies', async () => {
+      const qb = makeQueryBuilder();
+      qb.getRawMany.mockResolvedValue([
+        {
+          oracleAddress: 'GORACLE1',
+          total: '20',
+          confirmed: '10',
+          failed: '10',
+          lastSubmissionAt: new Date().toISOString(),
+          avgLatencyMs: '950',
+        },
+      ]);
+      const localService = new AnalyticsService(
+        projectRepo as never,
+        retirementRepo as never,
+        readingBatchRepo as never,
+        makeUserRepo() as never,
+        cacheService as never,
+        { createQueryBuilder: jest.fn(() => qb) } as never,
+      );
+
+      const nodes = await localService.getOracleNodes();
+      expect(nodes).toHaveLength(1);
+      expect(nodes[0]).toMatchObject({
+        nodeId: 'GORACLE1',
+        status: 'degraded',
+        successRate: 50,
+        avgLatencyMs: 950,
+        missedSubmissions: 10,
+      });
+
+      const anomalies = await localService.getOracleAnomalies();
+      expect(anomalies.map((a) => a.type)).toEqual([
+        'missed_submission',
+        'high_latency',
+        'low_success_rate',
+      ]);
     });
   });
 });

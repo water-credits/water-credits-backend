@@ -51,4 +51,37 @@ export class AnalyticsController {
   async getTopRetirees(@Query('limit') limit?: number) {
     return this.analyticsService.getTopRetirees(limit);
   }
+
+  @Public()
+  @Get('oracle-nodes')
+  @ApiOperation({ summary: 'Get health metrics derived from oracle submissions' })
+  async getOracleNodes() {
+    return this.analyticsService.getOracleNodes();
+  }
+
+  @Public()
+  @Get('oracle-metrics/timeseries')
+  @ApiOperation({ summary: 'Get daily oracle submission telemetry timeseries' })
+  async getOracleTimeseries(@Query('days') days?: number, @Query('nodeId') nodeId?: string) {
+    return this.analyticsService.getOracleTimeseries(days, nodeId);
+  }
+
+  @Public()
+  @Get('oracle-submissions')
+  @ApiOperation({ summary: 'Get paginated oracle submission history for analytics' })
+  async getOracleSubmissions(
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @Query('nodeId') nodeId?: string,
+    @Query('status') status?: string,
+  ) {
+    return this.analyticsService.getOracleSubmissions({ page, limit, nodeId, status });
+  }
+
+  @Public()
+  @Get('oracle-anomalies')
+  @ApiOperation({ summary: 'Get active oracle anomaly alerts derived from node telemetry' })
+  async getOracleAnomalies(@Query('nodeId') nodeId?: string) {
+    return this.analyticsService.getOracleAnomalies(nodeId);
+  }
 }

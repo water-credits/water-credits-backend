@@ -5,15 +5,19 @@ import {
   BadRequestException,
   ForbiddenException,
   ConflictException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
 import { Repository, Brackets, IsNull, Not } from 'typeorm';
 import { Project, ProjectStatus } from './entities/project.entity';
 import { Retirement } from '../credits/entities/retirement.entity';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { QueryProjectsDto, SortOrder } from './dto/query-projects.dto';
+import { RegisterProjectOnChainDto } from './dto/register-project-on-chain.dto';
 import { UserRole } from '../users/entities/user.entity';
+import { StellarService } from '../stellar/stellar.service';
 import {
   paginate,
   KeysetColumns,
@@ -33,6 +37,13 @@ const VALID_TRANSITIONS: Record<ProjectStatus, ProjectStatus[]> = {
 // Roles allowed to bypass the project ownership check on delete.
 const ADMIN_ROLES: string[] = [UserRole.ADMIN, UserRole.SUPER_ADMIN];
 
+const VALID_VWBA_METHODOLOGIES = new Set([
+  'VWBA-2.0-WETLAND',
+  'VWBA-2.0-AGRI-DRIP',
+  'VWBA-2.0-TREATMENT',
+  'VWBA-2.0-RECHARGE',
+]);
+
 @Injectable()
 export class ProjectsService {
   private readonly logger = new Logger(ProjectsService.name);
@@ -42,6 +53,10 @@ export class ProjectsService {
     private readonly projectRepo: Repository<Project>,
     @InjectRepository(Retirement)
     private readonly retirementRepo: Repository<Retirement>,
+    @Optional()
+    private readonly stellarService?: StellarService,
+    @Optional()
+    private readonly configService?: ConfigService,
   ) {}
 
   async create(ownerId: string, dto: CreateProjectDto): Promise<Project> {
@@ -115,6 +130,92 @@ export class ProjectsService {
 
   async updateStatus(id: string, status: ProjectStatus, userId?: string): Promise<Project> {
     return this.update(id, { status }, userId);
+  }
+
+  /**
+   * Registers an off-chain project on `project_registry`, atomically deploying
+   * its dedicated SEP-41 `credit_token` contract and storing the resulting
+   * 32-byte hex `contractId` and `creditTokenAddress`.
+   */
+  async registerOnChain(
+    id: string,
+    userId: string,
+    callerRole: UserRole | undefined,
+    dto: RegisterProjectOnChainDto = {},
+  ): Promise<Project> {
+    const project = await this.projectRepo.findOne({
+      where: { id },
+      relations: ['owner'],
+    });
+    if (!project) {
+      throw new NotFoundException('Project not found');
+    }
+
+    const isAdmin = callerRole !== undefined && ADMIN_ROLES.includes(callerRole);
+    if (!isAdmin && project.ownerId !== userId) {
+      throw new ForbiddenException('You can only register your own projects on-chain');
+    }
+
+    if (project.creditTokenAddress) {
+      throw new ConflictException('Project is already registered on-chain');
+    }
+
+    const registryId = this.configService?.get<string>('stellar.contractProjectRegistry');
+    if (!registryId || !this.stellarService) {
+      throw new BadRequestException('CONTRACT_PROJECT_REGISTRY is not configured');
+    }
+
+    const ownerAddress = project.owner?.wallet;
+    if (!ownerAddress) {
+      throw new BadRequestException('Project owner wallet is required for on-chain registration');
+    }
+
+    const rawMethodology = dto.methodologyId ?? project.methodology;
+    const methodologyId = VALID_VWBA_METHODOLOGIES.has(rawMethodology)
+      ? rawMethodology
+      : 'VWBA-2.0-WETLAND';
+
+    const shortTag =
+      project.id
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .slice(0, 6)
+        .toUpperCase() || 'PRJ001';
+    const tokenSymbol = (dto.tokenSymbol ?? `VWBC-${shortTag}`).slice(0, 16);
+    const hydrobasinsId = dto.hydrobasinsId ?? 'HB06-0000000000';
+    const baselineSpecCid = dto.baselineSpecCid ?? `ipfs://baseline-${project.id}`;
+    const vintageYear = dto.vintageYear ?? new Date().getUTCFullYear();
+    const annualCapM3 =
+      dto.annualCapM3 ?? Math.max(1000, Math.round(Number(project.areaHectares) * 50));
+
+    const { txHash, projectIdHex, creditTokenAddress } = await this.stellarService.registerProject(
+      registryId,
+      {
+        name: project.name.slice(0, 128),
+        tokenSymbol,
+        hydrobasinsId,
+        latitude: Number(project.latitude),
+        longitude: Number(project.longitude),
+        methodologyId,
+        baselineSpecCid,
+        ownerAddress,
+        areaHectares: Number(project.areaHectares),
+        vintageYear,
+        annualCapM3,
+      },
+    );
+
+    project.contractId = projectIdHex;
+    project.creditTokenAddress = creditTokenAddress;
+    project.methodology = methodologyId;
+    if (project.status === ProjectStatus.DRAFT) {
+      project.status = ProjectStatus.REGISTERED;
+    }
+
+    const saved = await this.projectRepo.save(project);
+    this.logger.log(
+      `Project ${project.id} registered on-chain (id=${projectIdHex}, token=${creditTokenAddress}, tx=${txHash})`,
+    );
+    return saved;
   }
 
   async findAll(query: QueryProjectsDto): Promise<PaginatedList<Project>> {

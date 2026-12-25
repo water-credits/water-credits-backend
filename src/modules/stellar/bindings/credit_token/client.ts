@@ -1,4 +1,4 @@
-import { RetirementCertificate, CreditMetadata, ContractEvent } from './types.js';
+import { RetirementCertificate, CreditMetadata, ContractEvent } from './types';
 import {
   Spec,
   AssembledTransaction,
@@ -52,6 +52,10 @@ export interface Client {
   ): Promise<AssembledTransaction<bigint>>;
   unpause(
     args: { caller: string | Address },
+    options?: MethodOptions,
+  ): Promise<AssembledTransaction<void>>;
+  upgrade(
+    args: { admin: string | Address; new_wasm_hash: Uint8Array },
     options?: MethodOptions,
   ): Promise<AssembledTransaction<void>>;
   decimals(options?: MethodOptions): Promise<AssembledTransaction<number>>;
@@ -166,6 +170,7 @@ export class Client extends ContractClient {
         'AAAAAAAAAAAAAAAHYXBwcm92ZQAAAAAEAAAAAAAAAARmcm9tAAAAEwAAAAAAAAAHc3BlbmRlcgAAAAATAAAAAAAAAAZhbW91bnQAAAAAAAsAAAAAAAAAEWxpdmVfdW50aWxfbGVkZ2VyAAAAAAAABAAAAAA=',
         'AAAAAAAAAAAAAAAHYmFsYW5jZQAAAAABAAAAAAAAAAJpZAAAAAAAEwAAAAEAAAAL',
         'AAAAAAAAAAAAAAAHdW5wYXVzZQAAAAABAAAAAAAAAAZjYWxsZXIAAAAAABMAAAAA',
+        'AAAAAAAAAAAAAAAHdXBncmFkZQAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAADW5ld193YXNtX2hhc2gAAAAAAAPuAAAAIAAAAAA=',
         'AAAABQAAAAAAAAAAAAAAC1BhdXNlZEV2ZW50AAAAAAEAAAAGcGF1c2VkAAAAAAACAAAAAAAAAAZjYWxsZXIAAAAAABMAAAAAAAAAAAAAAAZwYXVzZWQAAAAAAAEAAAAAAAAAAg==',
         'AAAABQAAAAAAAAAAAAAAC1JldGlyZUV2ZW50AAAAAAEAAAAGcmV0aXJlAAAAAAAHAAAAAAAAAAZob2xkZXIAAAAAABMAAAABAAAAAAAAAAZhbW91bnQAAAAAAAsAAAAAAAAAAAAAAAtiZW5lZmljaWFyeQAAAAAQAAAAAAAAAAAAAAAHcHVycG9zZQAAAAAQAAAAAAAAAAAAAAAMbWV0YWRhdGFfdXJpAAAAEAAAAAAAAAAAAAAAEWNlcnRpZmljYXRlX2luZGV4AAAAAAAABgAAAAAAAAAAAAAAEnJlZ2lzdHJ5X3JlY29yZF9pZAAAAAAD6AAAAAYAAAAAAAAAAg==',
         'AAAAAAAAAAAAAAAIZGVjaW1hbHMAAAAAAAAAAQAAAAQ=',
@@ -194,6 +199,7 @@ export class Client extends ContractClient {
         'AAAAAQAAAAAAAAAAAAAAFVJldGlyZW1lbnRDZXJ0aWZpY2F0ZQAAAAAAAAoAAAAAAAAABmFtb3VudAAAAAAACwAAAAAAAAALYmVuZWZpY2lhcnkAAAAAEAAAAAAAAAAOaHlkcm9iYXNpbnNfaWQAAAAAABAAAAAAAAAADG1ldGFkYXRhX3VyaQAAABAAAAAAAAAACnByb2plY3RfaWQAAAAAA+4AAAAgAAAAAAAAAAdwdXJwb3NlAAAAABAAAAAAAAAAEnJlZ2lzdHJ5X3JlY29yZF9pZAAAAAAD6AAAAAYAAAAAAAAAB3JldGlyZWUAAAAAEwAAAAAAAAAJdGltZXN0YW1wAAAAAAAABgAAAAAAAAAMdmludGFnZV95ZWFyAAAABA==',
         'AAAAAAAAAAAAAAARY2VydGlmaWNhdGVfY291bnQAAAAAAAAAAAAAAQAAAAY=',
         'AAAABQAAAAAAAAAAAAAAFUFkbWluVHJhbnNmZXJyZWRFdmVudAAAAAAAAAEAAAARYWRtaW5fdHJhbnNmZXJyZWQAAAAAAAACAAAAAAAAAAlvbGRfYWRtaW4AAAAAAAATAAAAAQAAAAAAAAAJbmV3X2FkbWluAAAAAAAAEwAAAAAAAAAC',
+        'AAAABQAAAAAAAAAAAAAAFUNvbnRyYWN0VXBncmFkZWRFdmVudAAAAAAAAAEAAAARY29udHJhY3RfdXBncmFkZWQAAAAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAAAAAAAA1uZXdfd2FzbV9oYXNoAAAAAAAD7gAAACAAAAAAAAAAAg==',
         'AAAAAAAAAAAAAAASc2V0X3BhdXNlX2d1YXJkaWFuAAAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAACGd1YXJkaWFuAAAAEwAAAAA=',
         'AAAAAAAAAAAAAAAUc2V0X3JlcXVpcmVfcmVnaXN0cnkAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAAB3JlcXVpcmUAAAAAAQAAAAA=',
         'AAAAAAAAAAAAAAAVY2FuY2VsX2FkbWluX3Byb3Bvc2FsAAAAAAAAAQAAAAAAAAAFYWRtaW4AAAAAAAATAAAAAA==',
@@ -224,6 +230,7 @@ export class Client extends ContractClient {
     approve: this.txFromJson<void>,
     balance: this.txFromJson<bigint>,
     unpause: this.txFromJson<void>,
+    upgrade: this.txFromJson<void>,
     decimals: this.txFromJson<number>,
     metadata: this.txFromJson<CreditMetadata>,
     transfer: this.txFromJson<void>,
@@ -311,5 +318,11 @@ export class Client extends ContractClient {
    */
   adminTransferredEventEventFilter(topicValues?: { old_admin?: string | Address }): string[] {
     return this.spec.eventTopicFilter('AdminTransferredEvent', topicValues);
+  }
+  /**
+   * Build a topics filter row for the "ContractUpgradedEvent" event, for use in `Api.EventFilter.topics` when calling `server.getEvents`. Omitted fields match any value.
+   */
+  contractUpgradedEventEventFilter(): string[] {
+    return this.spec.eventTopicFilter('ContractUpgradedEvent');
   }
 }

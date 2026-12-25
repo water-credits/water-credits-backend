@@ -1,6 +1,17 @@
 import { Address } from '@stellar/stellar-sdk';
 
 /**
+ * Event: ContractUpgradedEvent
+ */
+export interface ContractUpgradedEventEvent {
+  name: 'ContractUpgradedEvent';
+  data: {
+    admin?: string;
+    new_wasm_hash?: Uint8Array;
+  };
+}
+
+/**
  * Event: ProjectCapUpdatedEvent
  */
 export interface ProjectCapUpdatedEventEvent {
@@ -92,6 +103,7 @@ export interface ProjectInfo {
   vintage_year: number;
 }
 export type ContractEvent =
+  | ContractUpgradedEventEvent
   | ProjectCapUpdatedEventEvent
   | ProjectRegisteredEventEvent
   | ProjectOwnerChangedEventEvent

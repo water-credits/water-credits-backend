@@ -99,7 +99,7 @@ NestJS Application (Helmet, CORS, Throttler, ValidationPipe)
 
 ## 🗄️ Database Schema
 
-Managed via sequential SQL migrations in `src/migrations/` (`001` through `020`):
+Managed via sequential SQL migrations in `src/migrations/` (`001` through `021`):
 - `users` & `user_audit_log`
 - `projects` (with `credit_token_address`, `contract_id`, `deleted_at` soft delete)
 - `sensor_devices`, `sensor_readings` (with replay-protection uniqueness), `reading_batches`
@@ -120,15 +120,28 @@ Base prefix: `/api/v1` (Swagger UI available at `/api/docs` in development).
 | `POST /auth/login` | Public | Verify signed challenge and issue JWT + refresh token |
 | `GET /projects` | Public | List watershed restoration projects (keyset paginated) |
 | `POST /projects` | Bearer | Create a new watershed project |
+| `POST /projects/:id/register-on-chain` | Bearer | Register project on `project_registry`, deploy SEP-41 `credit_token`, persist `contractId` & `creditTokenAddress` |
 | `POST /sensors/readings` | Device Key | Ingest Ed25519-signed IoT sensor reading |
 | `POST /oracle/trigger` | Admin/Oracle | Run VWBA v2.0 MRV assessment and queue `mrv_oracle` submission |
+| `POST /oracle/rounds/open` | Admin/Oracle/Verifier | Open a new VWBA v2.0 commit-reveal MRV round on-chain |
+| `POST /oracle/rounds/:roundId/commit` | Admin/Oracle/Verifier | Compute VWBA assessment, persist salt, and commit SHA-256 hash on-chain |
+| `POST /oracle/rounds/:roundId/begin-reveal` | Admin/Oracle/Verifier | Transition an MRV round from `Commit` to `Reveal` phase |
+| `POST /oracle/rounds/:roundId/reveal` | Admin/Oracle/Verifier | Reveal committed VWBA claim and persisted salt on-chain |
+| `POST /oracle/rounds/:roundId/finalize` | Admin/Oracle/Verifier | Finalize an MRV round after its challenge window expires |
+| `GET /oracle/rounds/:projectId/:roundId` | Public | Fetch on-chain state for an MRV reporting round |
 | `GET /credits` | Bearer | Global credit overview combining DB & live SEP-41 `total_supply`/`total_retired` |
 | `GET /credits/projects/:projectId` | Bearer | Project-level SEP-41 balances, supply, and retirement history |
 | `POST /credits/retire/prepare` | Bearer | Validate SEP-41 balance and return unsigned `retire()` Soroban XDR + `networkPassphrase` |
-| `POST /credits/retire/submit` | Bearer | Broadcast wallet-signed retirement XDR to Stellar and confirm record |
+| `POST /credits/retire/submit` | Bearer | Broadcast wallet-signed retirement XDR, confirm record, and best-effort pin IPFS certificate |
 | `GET /credits/certificates/:id/verify` | **Public** | Verify a Water Stewardship Certificate by UUID or Stellar tx hash |
 | `GET /credits/total-retired` | Public | Global retired credit total |
-| `GET /governance/proposals` | Bearer | List governance proposals |
+| `GET /governance/proposals` | Public | List governance proposals |
+| `POST /governance/proposals/:id/vote/prepare` | Admin/Verifier | Prepare unsigned Soroban `vote()` XDR (`{ vote: 'for' | 'against' }` or `{ approve: boolean }`) |
+| `POST /governance/proposals/:id/vote/submit` | Admin/Verifier | Broadcast wallet-signed governance vote XDR and record vote |
+| `GET /analytics/oracle-nodes` | Public | Oracle node health metrics aggregated from PostgreSQL submissions |
+| `GET /analytics/oracle-metrics/timeseries` | Public | Daily oracle submission volume, latency, and uptime telemetry |
+| `GET /analytics/oracle-submissions` | Public | Paginated oracle submission history for analytics |
+| `GET /analytics/oracle-anomalies` | Public | Active anomaly alerts derived from oracle node telemetry |
 | `GET /health` | Public | API, PostgreSQL, Redis, and Soroban event indexer lag health |
 
 ---
@@ -178,10 +191,10 @@ STELLAR_HORIZON_URL=https://horizon-testnet.stellar.org
 STELLAR_RPC_URL=https://soroban-testnet.stellar.org
 STELLAR_PASSPHRASE=Test SDF Network ; September 2015
 
-CONTRACT_PROJECT_REGISTRY=CBX5IXMOAV535OLJ66QZCCX6KYA2WK4WFA4K67XURQMJP753SRO5Z4YX
-CONTRACT_MRV_ORACLE=CAIK5VBCEZWMAXQNPID75XPBTWKTUMIFD5664I2LRJDCX4QSRFFQLTEP
-CONTRACT_RETIREMENT_REGISTRY=CA3RE47ONAU2JBL4YKIEPQCMSXZEETBY2DGRXREGP4B6LHCVQK4CYFN4
-CONTRACT_GOVERNANCE=CDBGDYJT2GHTGDBZEKYU6BL3KXKBEEH7A3ITPBPSYV3KNBZ4TKOJPUHN
+CONTRACT_PROJECT_REGISTRY=CDFP677Y43UZOPAWTLY5CDR7X44PITJESAAIQRV3MUH3C4HPIRODWQ6I
+CONTRACT_MRV_ORACLE=CDY2Q4I27MHWWN4754KILYKTEJWKIVOOZPIYLOX6KFFVWQJP722BFTEX
+CONTRACT_RETIREMENT_REGISTRY=CDDQB2KQ5DH455FNLIR3BK35A244JDK5DWO2RQCNU5H5Q4PJDSCXP2GO
+CONTRACT_GOVERNANCE=CAOLTCDKPCTZCIHCHGVOPPFKL3KBBIOTSYVWZTOYRAYCSXKPSOJZXO63
 ```
 
 ---

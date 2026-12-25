@@ -121,6 +121,17 @@ export interface ProposalCreatedEventEvent {
 }
 
 /**
+ * Event: ContractUpgradedEvent
+ */
+export interface ContractUpgradedEventEvent {
+  name: 'ContractUpgradedEvent';
+  data: {
+    admin?: string;
+    new_wasm_hash?: Uint8Array;
+  };
+}
+
+/**
  * Event: ProposalExecutedEvent
  */
 export interface ProposalExecutedEventEvent {
@@ -145,5 +156,6 @@ export type ContractEvent =
   | VoteCastEventEvent
   | MemberChangedEventEvent
   | ProposalCreatedEventEvent
+  | ContractUpgradedEventEvent
   | ProposalExecutedEventEvent
   | ProposalCancelledEventEvent;

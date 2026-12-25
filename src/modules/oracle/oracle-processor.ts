@@ -278,6 +278,7 @@ export class OracleProcessor {
 
     let txHash: string;
     let txResponse: rpc.Api.GetTransactionResponse;
+    let assessmentDigestHex: string | null = null;
     try {
       const project = await this.projectRepo.findOne({ where: { id: projectId } });
       const assessment =
@@ -291,6 +292,7 @@ export class OracleProcessor {
               config: govConfig as unknown as GovernanceConfig,
             })
           : null;
+      assessmentDigestHex = assessment?.evidenceDigestHex ?? null;
 
       // sendTxWithHash() polls until ledger confirmation (up to ~60 s) or throws.
       // Mark SUBMITTED first so a process restart can detect in-flight jobs.
@@ -344,6 +346,7 @@ export class OracleProcessor {
         // Embed the snapshot so auditors can see exactly which parameters
         // were in effect when this submission was scored.
         configSnapshot: govConfig,
+        ...(assessmentDigestHex ? { mrvAssessmentDigest: assessmentDigestHex } : {}),
       };
       await this.submissionRepo.save(submission);
 

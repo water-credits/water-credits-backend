@@ -1,4 +1,4 @@
-import { ProjectInfo, ContractEvent } from './types.js';
+import { ProjectInfo, ContractEvent } from './types';
 import {
   Spec,
   AssembledTransaction,
@@ -11,6 +11,10 @@ import { Address, xdr } from '@stellar/stellar-sdk';
 
 export interface Client {
   admin(options?: MethodOptions): Promise<AssembledTransaction<string>>;
+  upgrade(
+    args: { admin: string | Address; new_wasm_hash: Uint8Array },
+    options?: MethodOptions,
+  ): Promise<AssembledTransaction<void>>;
   /**
    * Initialize the unified Project Registry & SEP-41 Credit Token Factory.
    */
@@ -87,6 +91,7 @@ export class Client extends ContractClient {
     super(
       new Spec([
         'AAAAAAAAAAAAAAAFYWRtaW4AAAAAAAAAAAAAAQAAABM=',
+        'AAAAAAAAAAAAAAAHdXBncmFkZQAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAADW5ld193YXNtX2hhc2gAAAAAAAPuAAAAIAAAAAA=',
         'AAAAAAAAAEZJbml0aWFsaXplIHRoZSB1bmlmaWVkIFByb2plY3QgUmVnaXN0cnkgJiBTRVAtNDEgQ3JlZGl0IFRva2VuIEZhY3RvcnkuAAAAAAAKaW5pdGlhbGl6ZQAAAAAABQAAAAAAAAAFYWRtaW4AAAAAAAATAAAAAAAAABZjcmVkaXRfdG9rZW5fd2FzbV9oYXNoAAAAAAPuAAAAIAAAAAAAAAAKbXJ2X29yYWNsZQAAAAAAEwAAAAAAAAATcmV0aXJlbWVudF9yZWdpc3RyeQAAAAATAAAAAAAAAA5wYXVzZV9ndWFyZGlhbgAAAAAD6AAAABMAAAAA',
         'AAAAAAAAAAAAAAAKbXJ2X29yYWNsZQAAAAAAAAAAAAEAAAAT',
         'AAAAAAAAAAAAAAALZ2V0X3Byb2plY3QAAAAAAQAAAAAAAAAKcHJvamVjdF9pZAAAAAAD7gAAACAAAAABAAAD6AAAB9AAAAALUHJvamVjdEluZm8A',
@@ -94,6 +99,7 @@ export class Client extends ContractClient {
         'AAAAAAAAAAAAAAANbGlzdF9wcm9qZWN0cwAAAAAAAAIAAAAAAAAABm9mZnNldAAAAAAABgAAAAAAAAAFbGltaXQAAAAAAAAEAAAAAQAAA+oAAAfQAAAAC1Byb2plY3RJbmZvAA==',
         'AAAAAAAAAAAAAAANcHJvamVjdF9jb3VudAAAAAAAAAAAAAABAAAABg==',
         'AAAAAAAAAAAAAAANdXBkYXRlX3N0YXR1cwAAAAAAAAMAAAAAAAAABWFkbWluAAAAAAAAEwAAAAAAAAAKcHJvamVjdF9pZAAAAAAD7gAAACAAAAAAAAAACm5ld19zdGF0dXMAAAAAABAAAAAA',
+        'AAAABQAAAAAAAAAAAAAAFUNvbnRyYWN0VXBncmFkZWRFdmVudAAAAAAAAAEAAAARY29udHJhY3RfdXBncmFkZWQAAAAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAAAAAAAA1uZXdfd2FzbV9oYXNoAAAAAAAD7gAAACAAAAAAAAAAAg==',
         'AAAAAAAAAAAAAAAOc2V0X21ydl9vcmFjbGUAAAAAAAIAAAAAAAAABWFkbWluAAAAAAAAEwAAAAAAAAAKbXJ2X29yYWNsZQAAAAAAEwAAAAA=',
         'AAAABQAAAAAAAAAAAAAAFlByb2plY3RDYXBVcGRhdGVkRXZlbnQAAAAAAAEAAAATcHJvamVjdF9jYXBfdXBkYXRlZAAAAAACAAAAAAAAAApwcm9qZWN0X2lkAAAAAAPuAAAAIAAAAAEAAAAAAAAAEW5ld19hbm51YWxfY2FwX20zAAAAAAAACwAAAAAAAAAC',
         'AAAABQAAAAAAAAAAAAAAFlByb2plY3RSZWdpc3RlcmVkRXZlbnQAAAAAAAEAAAAScHJvamVjdF9yZWdpc3RlcmVkAAAAAAAJAAAAAAAAAApwcm9qZWN0X2lkAAAAAAPuAAAAIAAAAAEAAAAAAAAABW93bmVyAAAAAAAAEwAAAAEAAAAAAAAABG5hbWUAAAAQAAAAAAAAAAAAAAAOaHlkcm9iYXNpbnNfaWQAAAAAABAAAAAAAAAAAAAAAA5tZXRob2RvbG9neV9pZAAAAAAAEAAAAAAAAAAAAAAADGNyZWRpdF90b2tlbgAAABMAAAAAAAAAAAAAAAx2aW50YWdlX3llYXIAAAAEAAAAAAAAAAAAAAANYW5udWFsX2NhcF9tMwAAAAAAAAsAAAAAAAAAAAAAAA1yZWdpc3RlcmVkX2F0AAAAAAAABgAAAAAAAAAC',
@@ -121,6 +127,7 @@ export class Client extends ContractClient {
   }
   public readonly fromJson = {
     admin: this.txFromJson<string>,
+    upgrade: this.txFromJson<void>,
     initialize: this.txFromJson<void>,
     mrv_oracle: this.txFromJson<string>,
     get_project: this.txFromJson<ProjectInfo | null>,
@@ -144,6 +151,12 @@ export class Client extends ContractClient {
    */
   parseEvent(topics: xdr.ScVal[] | string[], data: xdr.ScVal | string): ContractEvent | undefined {
     return this.spec.parseEvent(topics, data) as ContractEvent | undefined;
+  }
+  /**
+   * Build a topics filter row for the "ContractUpgradedEvent" event, for use in `Api.EventFilter.topics` when calling `server.getEvents`. Omitted fields match any value.
+   */
+  contractUpgradedEventEventFilter(): string[] {
+    return this.spec.eventTopicFilter('ContractUpgradedEvent');
   }
   /**
    * Build a topics filter row for the "ProjectCapUpdatedEvent" event, for use in `Api.EventFilter.topics` when calling `server.getEvents`. Omitted fields match any value.

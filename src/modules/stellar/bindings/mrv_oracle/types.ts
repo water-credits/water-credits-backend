@@ -243,6 +243,21 @@ export interface VerifierStakedEventEvent {
 }
 
 /**
+ * Event: OutlierDetectedEvent
+ */
+export interface OutlierDetectedEventEvent {
+  name: 'OutlierDetectedEvent';
+  data: {
+    project_id: Uint8Array;
+    verifier: string;
+    round_id?: bigint;
+    reported_m3?: bigint;
+    median_m3?: bigint;
+    deviation_bps?: number;
+  };
+}
+
+/**
  * Event: VerifierSlashedEvent
  */
 export interface VerifierSlashedEventEvent {
@@ -251,6 +266,17 @@ export interface VerifierSlashedEventEvent {
     verifier: string;
     amount?: bigint;
     reason?: number;
+  };
+}
+
+/**
+ * Event: ContractUpgradedEvent
+ */
+export interface ContractUpgradedEventEvent {
+  name: 'ContractUpgradedEvent';
+  data: {
+    admin?: string;
+    new_wasm_hash?: Uint8Array;
   };
 }
 
@@ -275,5 +301,7 @@ export type ContractEvent =
   | ClaimCommittedEventEvent
   | RoundFinalizedEventEvent
   | VerifierStakedEventEvent
+  | OutlierDetectedEventEvent
   | VerifierSlashedEventEvent
+  | ContractUpgradedEventEvent
   | RoundPendingChallengeEventEvent;

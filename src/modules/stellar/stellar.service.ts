@@ -44,6 +44,20 @@ export interface PreparedTransaction {
   networkPassphrase: string;
 }
 
+export interface RegisterProjectOnChainParams {
+  name: string;
+  tokenSymbol: string;
+  hydrobasinsId: string;
+  latitude: number;
+  longitude: number;
+  methodologyId: string;
+  baselineSpecCid: string;
+  ownerAddress: string;
+  areaHectares: number;
+  vintageYear: number;
+  annualCapM3: number;
+}
+
 @Injectable()
 export class StellarService {
   private readonly logger = new Logger(StellarService.name);
@@ -314,6 +328,54 @@ export class StellarService {
     return (await this.callReadOnly(registryId, 'get_project', [
       nativeToScVal(idBytes, { type: 'bytes' }),
     ])) as ProjectInfo | null;
+  }
+
+  async registerProject(
+    registryId: string,
+    params: RegisterProjectOnChainParams,
+  ): Promise<{ txHash: string; projectIdHex: string; creditTokenAddress: string }> {
+    const admin = this.stellarClient.getKeypair().publicKey();
+    const { txHash, response } = await this.invokeContractWithHash(registryId, 'register_project', [
+      new Address(admin).toScVal(),
+      nativeToScVal(params.name, { type: 'string' }),
+      nativeToScVal(params.tokenSymbol, { type: 'string' }),
+      nativeToScVal(params.hydrobasinsId, { type: 'string' }),
+      nativeToScVal(BigInt(Math.round(params.latitude * 1_000_000)), { type: 'i64' }),
+      nativeToScVal(BigInt(Math.round(params.longitude * 1_000_000)), { type: 'i64' }),
+      nativeToScVal(params.methodologyId, { type: 'string' }),
+      nativeToScVal(params.baselineSpecCid, { type: 'string' }),
+      new Address(params.ownerAddress).toScVal(),
+      nativeToScVal(BigInt(Math.max(1, Math.round(params.areaHectares))), { type: 'u64' }),
+      nativeToScVal(params.vintageYear, { type: 'u32' }),
+      nativeToScVal(this.toStroops(params.annualCapM3), { type: 'i128' }),
+    ]);
+
+    const ok = response as rpc.Api.GetSuccessfulTransactionResponse;
+    if (!ok.returnValue) {
+      throw new Error('project_registry::register_project did not return ProjectInfo');
+    }
+    const info = scValToNative(ok.returnValue) as {
+      id: Uint8Array | Buffer;
+      credit_token: string;
+    };
+    const projectIdHex = Buffer.from(info.id).toString('hex');
+    const creditTokenAddress = String(info.credit_token);
+    return { txHash, projectIdHex, creditTokenAddress };
+  }
+
+  async setProjectStatus(
+    registryId: string,
+    projectIdHex: string,
+    newStatus: string,
+  ): Promise<{ txHash: string }> {
+    const admin = this.stellarClient.getKeypair().publicKey();
+    const idBytes = Buffer.from(projectIdHex.replace(/^0x/, ''), 'hex');
+    const { txHash } = await this.invokeContractWithHash(registryId, 'update_status', [
+      new Address(admin).toScVal(),
+      nativeToScVal(idBytes, { type: 'bytes' }),
+      nativeToScVal(newStatus, { type: 'string' }),
+    ]);
+    return { txHash };
   }
 
   // ── VWBA v2.0 MRV Oracle (aligned with bindings/mrv_oracle.ts) ──

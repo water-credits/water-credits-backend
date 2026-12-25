@@ -17,6 +17,7 @@ import { ProjectsService } from './projects.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { QueryProjectsDto } from './dto/query-projects.dto';
+import { RegisterProjectOnChainDto } from './dto/register-project-on-chain.dto';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -69,6 +70,20 @@ export class ProjectsController {
   @ApiOperation({ summary: 'Update a project lifecycle status' })
   async updateStatus(@Param('id') id: string, @Body('status') status: string): Promise<Project> {
     return this.projectsService.updateStatus(id, status as ProjectStatus);
+  }
+
+  @Post(':id/register-on-chain')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Register project on Soroban project_registry and deploy SEP-41 credit_token',
+  })
+  async registerOnChain(
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') callerRole: UserRole,
+    @Body() dto: RegisterProjectOnChainDto,
+  ): Promise<Project> {
+    return this.projectsService.registerOnChain(id, userId, callerRole, dto);
   }
 
   @Get('count/by-owner')

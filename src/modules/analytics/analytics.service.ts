@@ -1,11 +1,42 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Project, ProjectStatus } from '../projects/entities/project.entity';
 import { Retirement } from '../credits/entities/retirement.entity';
 import { ReadingBatch, BatchStatus } from '../sensors/entities/reading-batch.entity';
 import { User } from '../users/entities/user.entity';
+import { OracleSubmission, SubmissionStatus } from '../oracle/entities/oracle-submission.entity';
 import { RedisCacheService } from './redis-cache.service';
+
+export interface OracleNodeHealth {
+  nodeId: string;
+  nodeAddress: string;
+  status: 'online' | 'degraded' | 'offline';
+  uptimePct: number;
+  successRate: number;
+  avgLatencyMs: number;
+  submissionCount: number;
+  missedSubmissions: number;
+  lastSubmissionAt: string;
+}
+
+export interface OracleTimeseriesPoint {
+  timestamp: string;
+  success: number;
+  failed: number;
+  latencyMs: number;
+  uptimePct: number;
+}
+
+export interface OracleAnomaly {
+  id: string;
+  nodeId: string;
+  nodeAddress: string;
+  type: 'missed_submission' | 'high_latency' | 'low_success_rate';
+  severity: 'info' | 'warning' | 'critical';
+  message: string;
+  detectedAt: string;
+}
 
 @Injectable()
 export class AnalyticsService {
@@ -21,6 +52,9 @@ export class AnalyticsService {
     @InjectRepository(User)
     private userRepository: Repository<User>,
     private readonly cacheService: RedisCacheService,
+    @Optional()
+    @InjectRepository(OracleSubmission)
+    private oracleSubmissionRepository?: Repository<OracleSubmission>,
   ) {}
 
   private async getFromCache<T>(key: string): Promise<T | null> {
@@ -235,5 +269,215 @@ export class AnalyticsService {
 
     await this.setCache(cacheKey, mapped);
     return mapped;
+  }
+
+  async getOracleNodes(): Promise<OracleNodeHealth[]> {
+    if (!this.oracleSubmissionRepository) {
+      return [];
+    }
+
+    const rows = await this.oracleSubmissionRepository
+      .createQueryBuilder('submission')
+      .select('submission.oracle_address', 'oracleAddress')
+      .addSelect('COUNT(*)', 'total')
+      .addSelect(`SUM(CASE WHEN submission.status = :confirmed THEN 1 ELSE 0 END)`, 'confirmed')
+      .addSelect(`SUM(CASE WHEN submission.status = :failed THEN 1 ELSE 0 END)`, 'failed')
+      .addSelect('MAX(submission.created_at)', 'lastSubmissionAt')
+      .addSelect(
+        'AVG(GREATEST(0, EXTRACT(EPOCH FROM (submission.updated_at - submission.created_at)) * 1000))',
+        'avgLatencyMs',
+      )
+      .setParameters({
+        confirmed: SubmissionStatus.CONFIRMED,
+        failed: SubmissionStatus.FAILED,
+      })
+      .groupBy('submission.oracle_address')
+      .orderBy('total', 'DESC')
+      .getRawMany<{
+        oracleAddress: string;
+        total: string;
+        confirmed: string;
+        failed: string;
+        lastSubmissionAt: Date | string;
+        avgLatencyMs: string | null;
+      }>();
+
+    const now = Date.now();
+    const staleMs = 24 * 60 * 60 * 1000;
+
+    return rows.map((row) => {
+      const submissionCount = parseInt(row.total, 10) || 0;
+      const confirmed = parseInt(row.confirmed, 10) || 0;
+      const missedSubmissions = parseInt(row.failed, 10) || 0;
+      const successRate =
+        submissionCount > 0 ? Math.round((confirmed / submissionCount) * 1000) / 10 : 0;
+      const lastDate = row.lastSubmissionAt ? new Date(row.lastSubmissionAt) : new Date(0);
+      const isOffline = now - lastDate.getTime() > staleMs;
+      const status: OracleNodeHealth['status'] = isOffline
+        ? 'offline'
+        : successRate < 90
+          ? 'degraded'
+          : 'online';
+      const avgLatencyMs = Math.round(parseFloat(row.avgLatencyMs ?? '0') || 0);
+      const uptimePct = isOffline
+        ? Math.min(successRate, 60)
+        : Math.max(0, Math.min(100, successRate));
+
+      return {
+        nodeId: row.oracleAddress,
+        nodeAddress: row.oracleAddress,
+        status,
+        uptimePct,
+        successRate,
+        avgLatencyMs,
+        submissionCount,
+        missedSubmissions,
+        lastSubmissionAt: lastDate.toISOString(),
+      };
+    });
+  }
+
+  async getOracleTimeseries(days = 30, nodeId?: string): Promise<OracleTimeseriesPoint[]> {
+    if (!this.oracleSubmissionRepository) {
+      return [];
+    }
+    const safeDays = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
+    const since = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000);
+
+    const qb = this.oracleSubmissionRepository
+      .createQueryBuilder('submission')
+      .select(`DATE_TRUNC('day', submission.created_at)`, 'day')
+      .addSelect(`SUM(CASE WHEN submission.status = :confirmed THEN 1 ELSE 0 END)`, 'success')
+      .addSelect(`SUM(CASE WHEN submission.status = :failed THEN 1 ELSE 0 END)`, 'failed')
+      .addSelect(
+        'AVG(GREATEST(0, EXTRACT(EPOCH FROM (submission.updated_at - submission.created_at)) * 1000))',
+        'latencyMs',
+      )
+      .where('submission.created_at >= :since', { since })
+      .setParameters({
+        confirmed: SubmissionStatus.CONFIRMED,
+        failed: SubmissionStatus.FAILED,
+      });
+
+    if (nodeId) {
+      qb.andWhere('submission.oracle_address = :nodeId', { nodeId });
+    }
+
+    const rows = await qb.groupBy('day').orderBy('day', 'ASC').getRawMany<{
+      day: Date | string;
+      success: string;
+      failed: string;
+      latencyMs: string | null;
+    }>();
+
+    return rows.map((row) => {
+      const success = parseInt(row.success, 10) || 0;
+      const failed = parseInt(row.failed, 10) || 0;
+      const total = success + failed;
+      return {
+        timestamp: new Date(row.day).toISOString(),
+        success,
+        failed,
+        latencyMs: Math.round(parseFloat(row.latencyMs ?? '0') || 0),
+        uptimePct: total > 0 ? Math.round((success / total) * 1000) / 10 : 100,
+      };
+    });
+  }
+
+  async getOracleSubmissions(query: {
+    page?: number;
+    limit?: number;
+    nodeId?: string;
+    status?: string;
+  }) {
+    const page = Math.max(1, Math.floor(Number(query.page) || 1));
+    const limit = Math.max(1, Math.min(100, Math.floor(Number(query.limit) || 10)));
+
+    if (!this.oracleSubmissionRepository) {
+      return { data: [], page, totalPages: 1, total: 0 };
+    }
+
+    const qb = this.oracleSubmissionRepository
+      .createQueryBuilder('submission')
+      .orderBy('submission.created_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit);
+
+    if (query.nodeId) {
+      qb.andWhere('submission.oracle_address = :nodeId', { nodeId: query.nodeId });
+    }
+    if (query.status === 'success') {
+      qb.andWhere('submission.status = :status', { status: SubmissionStatus.CONFIRMED });
+    } else if (query.status === 'failed') {
+      qb.andWhere('submission.status = :status', { status: SubmissionStatus.FAILED });
+    }
+
+    const [items, total] = await qb.getManyAndCount();
+    return {
+      data: items.map((s) => ({
+        id: s.id,
+        nodeId: s.oracleAddress,
+        nodeAddress: s.oracleAddress,
+        projectId: s.projectId,
+        status: s.status === SubmissionStatus.FAILED ? ('failed' as const) : ('success' as const),
+        latencyMs: Math.max(
+          0,
+          Math.round(new Date(s.updatedAt).getTime() - new Date(s.createdAt).getTime()),
+        ),
+        txHash: s.txHash || undefined,
+        createdAt: new Date(s.createdAt).toISOString(),
+      })),
+      page,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      total,
+    };
+  }
+
+  async getOracleAnomalies(nodeId?: string): Promise<OracleAnomaly[]> {
+    const nodes = await this.getOracleNodes();
+    const filtered = nodeId ? nodes.filter((n) => n.nodeId === nodeId) : nodes;
+    const anomalies: OracleAnomaly[] = [];
+    const detectedAt = new Date().toISOString();
+
+    for (const node of filtered) {
+      if (node.missedSubmissions >= 10 || node.status === 'offline') {
+        anomalies.push({
+          id: `anom-${node.nodeId}-missed`,
+          nodeId: node.nodeId,
+          nodeAddress: node.nodeAddress,
+          type: 'missed_submission',
+          severity: 'critical',
+          message:
+            node.status === 'offline'
+              ? `${node.nodeAddress} has not submitted within the last 24 hours.`
+              : `${node.nodeAddress} has ${node.missedSubmissions} failed submissions.`,
+          detectedAt,
+        });
+      }
+      if (node.avgLatencyMs > 800) {
+        anomalies.push({
+          id: `anom-${node.nodeId}-latency`,
+          nodeId: node.nodeId,
+          nodeAddress: node.nodeAddress,
+          type: 'high_latency',
+          severity: 'warning',
+          message: `${node.nodeAddress} average latency is ${node.avgLatencyMs}ms (threshold 800ms).`,
+          detectedAt,
+        });
+      }
+      if (node.successRate < 90 && node.status !== 'offline') {
+        anomalies.push({
+          id: `anom-${node.nodeId}-success`,
+          nodeId: node.nodeId,
+          nodeAddress: node.nodeAddress,
+          type: 'low_success_rate',
+          severity: 'warning',
+          message: `${node.nodeAddress} success rate is ${node.successRate}% (threshold 90%).`,
+          detectedAt,
+        });
+      }
+    }
+
+    return anomalies;
   }
 }

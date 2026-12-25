@@ -57,7 +57,7 @@ export class Project {
   @Column({ name: 'credit_token_address', type: 'varchar', length: 56, nullable: true })
   creditTokenAddress: string | null;
 
-  @Column({ name: 'contract_id', type: 'varchar', length: 56, nullable: true })
+  @Column({ name: 'contract_id', type: 'varchar', length: 64, nullable: true })
   contractId: string | null;
 
   @Column({ name: 'baseline_start_date', type: 'timestamptz', nullable: true })

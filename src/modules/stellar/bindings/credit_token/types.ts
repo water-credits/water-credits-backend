@@ -134,6 +134,17 @@ export interface AdminTransferredEventEvent {
     new_admin?: string;
   };
 }
+
+/**
+ * Event: ContractUpgradedEvent
+ */
+export interface ContractUpgradedEventEvent {
+  name: 'ContractUpgradedEvent';
+  data: {
+    admin?: string;
+    new_wasm_hash?: Uint8Array;
+  };
+}
 export type ContractEvent =
   | BurnEventEvent
   | PausedEventEvent
@@ -142,4 +153,5 @@ export type ContractEvent =
   | TransferEventEvent
   | MintVerifiedEventEvent
   | AdminProposedEventEvent
-  | AdminTransferredEventEvent;
+  | AdminTransferredEventEvent
+  | ContractUpgradedEventEvent;

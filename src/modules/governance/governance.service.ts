@@ -19,10 +19,11 @@ import {
   ConfigChangeStatus,
 } from './entities/governance-config-change.entity';
 import { CreateProposalDto } from './dto/create-proposal.dto';
-import { VoteDto } from './dto/vote.dto';
+import { SubmitVoteDto, VoteDto, resolveVoteApproval } from './dto/vote.dto';
 import { GovernanceQueryDto } from './dto/governance-query.dto';
 import { UpdateGovernanceConfigDto } from './dto/update-governance-config.dto';
 import { PendingConfigChangeDto } from './dto/pending-config-change.dto';
+import { FeeBumpTransaction, TransactionBuilder, scValToNative } from '@stellar/stellar-sdk';
 import { StellarService } from '../stellar/stellar.service';
 import { UserRole } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
@@ -512,7 +513,90 @@ export class GovernanceService {
   //      already committed (fails the findOne check) or hit the unique
   //      constraint (mapped to 409 Conflict).
 
+  async prepareVote(
+    proposalId: string,
+    voter: string,
+    dto: VoteDto,
+  ): Promise<{ unsignedXdr?: string; networkPassphrase?: string; proposal: Proposal }> {
+    const approve = resolveVoteApproval(dto);
+    const proposal = await this.proposalRepo.findOne({ where: { id: proposalId } });
+    if (!proposal) {
+      throw new NotFoundException('Proposal not found');
+    }
+
+    if (proposal.status === ProposalStatus.ACTIVE && new Date() > new Date(proposal.deadline)) {
+      proposal.status = ProposalStatus.EXPIRED;
+      await this.proposalRepo.save(proposal);
+    }
+
+    if (proposal.status !== ProposalStatus.ACTIVE) {
+      throw new BadRequestException('Proposal is not active');
+    }
+
+    const existingVote = await this.voteRepo.findOne({
+      where: { proposalId, voterWallet: voter },
+    });
+    if (existingVote) {
+      throw new ConflictException('You have already voted on this proposal');
+    }
+
+    const governanceContractId = this.configService.get<string>('stellar.contractGovernance');
+    if (proposal.onChainProposalId !== null && governanceContractId) {
+      const prepared = await this.stellarService.prepareVoteTransaction(
+        governanceContractId,
+        voter,
+        proposal.onChainProposalId,
+        approve,
+      );
+      return {
+        unsignedXdr: prepared.unsignedXdr,
+        networkPassphrase: prepared.networkPassphrase,
+        proposal,
+      };
+    }
+
+    const updated = await this.vote(proposalId, voter, { approve });
+    return { proposal: updated };
+  }
+
+  async submitSignedVote(proposalId: string, voter: string, dto: SubmitVoteDto): Promise<Proposal> {
+    const extracted = await this.extractVoteSupportFromXdr(dto.signedXdr);
+    const hasExplicitChoice = typeof dto.approve === 'boolean' || dto.vote !== undefined;
+    const explicitSupport = hasExplicitChoice ? resolveVoteApproval(dto) : undefined;
+
+    if (extracted !== null && explicitSupport !== undefined && extracted !== explicitSupport) {
+      throw new BadRequestException('Signed transaction vote does not match submitted choice');
+    }
+
+    const approve = extracted ?? explicitSupport ?? resolveVoteApproval(dto);
+    await this.stellarService.submitSignedTransaction(dto.signedXdr);
+    return this.vote(proposalId, voter, { approve });
+  }
+
+  private async extractVoteSupportFromXdr(signedXdr: string): Promise<boolean | null> {
+    try {
+      const { passphrase } = await this.stellarService.getNetwork();
+      const parsed = TransactionBuilder.fromXDR(signedXdr, passphrase);
+      const tx = parsed instanceof FeeBumpTransaction ? parsed.innerTransaction : parsed;
+      for (const op of tx.operations) {
+        if (op.type === 'invokeHostFunction' && op.func.type === 'hostFunctionTypeInvokeContract') {
+          const invoke = op.func.invokeContract;
+          if (invoke.functionName.toString() === 'vote' && invoke.args.length >= 3) {
+            const supportVal = scValToNative(invoke.args[2]);
+            if (typeof supportVal === 'boolean') {
+              return supportVal;
+            }
+          }
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   async vote(proposalId: string, voter: string, dto: VoteDto): Promise<Proposal> {
+    const approve = resolveVoteApproval(dto);
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction('SERIALIZABLE');
@@ -560,13 +644,13 @@ export class GovernanceService {
       const voteRecord = queryRunner.manager.create(ProposalVote, {
         proposalId,
         voterWallet: voter,
-        support: dto.approve,
+        support: approve,
       });
       await queryRunner.manager.save(ProposalVote, voteRecord);
 
       // 4. Atomic counter increment — avoids the stale read-modify-write race
       //    where two concurrent votes both read votesFor=5 and both write 6.
-      const counterColumn = dto.approve ? 'votes_for' : 'votes_against';
+      const counterColumn = approve ? 'votes_for' : 'votes_against';
       await queryRunner.manager
         .createQueryBuilder()
         .update(Proposal)
@@ -611,7 +695,7 @@ export class GovernanceService {
       await queryRunner.commitTransaction();
 
       this.logger.log(
-        `Vote cast on proposal ${proposalId} by ${voter}: ${dto.approve ? 'for' : 'against'}`,
+        `Vote cast on proposal ${proposalId} by ${voter}: ${approve ? 'for' : 'against'}`,
       );
 
       return updated;

@@ -6,7 +6,7 @@ import {
   RoundPhase,
   VerifiedClaim,
   ContractEvent,
-} from './types.js';
+} from './types';
 import {
   Spec,
   AssembledTransaction,
@@ -29,6 +29,10 @@ export interface Client {
   paused(options?: MethodOptions): Promise<AssembledTransaction<boolean>>;
   unpause(
     args: { caller: string | Address },
+    options?: MethodOptions,
+  ): Promise<AssembledTransaction<void>>;
+  upgrade(
+    args: { admin: string | Address; new_wasm_hash: Uint8Array },
     options?: MethodOptions,
   ): Promise<AssembledTransaction<void>>;
   get_round(
@@ -181,6 +185,10 @@ export interface Client {
     },
     options?: MethodOptions,
   ): Promise<AssembledTransaction<VerifiedClaim | null>>;
+  get_active_round(
+    args: { project_id: Uint8Array },
+    options?: MethodOptions,
+  ): Promise<AssembledTransaction<bigint | null>>;
   get_claim_history(
     args: { project_id: Uint8Array; offset: bigint; limit: number },
     options?: MethodOptions,
@@ -205,6 +213,10 @@ export interface Client {
     args: { admin: string | Address; project_registry: string | Address },
     options?: MethodOptions,
   ): Promise<AssembledTransaction<void>>;
+  get_last_finalized_period_end(
+    args: { project_id: Uint8Array },
+    options?: MethodOptions,
+  ): Promise<AssembledTransaction<bigint>>;
 }
 
 export class Client extends ContractClient {
@@ -216,6 +228,7 @@ export class Client extends ContractClient {
         'AAAAAAAAAAAAAAAGcGF1c2VkAAAAAAAAAAAAAQAAAAE=',
         'AAAAAQAAAAAAAAAAAAAACVN0YWtlSW5mbwAAAAAAAAMAAAAAAAAABmFtb3VudAAAAAAACwAAAAAAAAAOdW5zdGFrZV9hbW91bnQAAAAAAAsAAAAAAAAAFHVuc3Rha2VfYXZhaWxhYmxlX2F0AAAABg==',
         'AAAAAAAAAAAAAAAHdW5wYXVzZQAAAAABAAAAAAAAAAZjYWxsZXIAAAAAABMAAAAA',
+        'AAAAAAAAAAAAAAAHdXBncmFkZQAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAADW5ld193YXNtX2hhc2gAAAAAAAPuAAAAIAAAAAA=',
         'AAAAAwAAAAAAAAAAAAAAClJvdW5kUGhhc2UAAAAAAAYAAAAAAAAABkNvbW1pdAAAAAAAAAAAAAAAAAAGUmV2ZWFsAAAAAAABAAAAAAAAABBQZW5kaW5nQ2hhbGxlbmdlAAAAAgAAAAAAAAAIRGlzcHV0ZWQAAAADAAAAAAAAAAlGaW5hbGl6ZWQAAAAAAAAEAAAAAAAAAAhSZWplY3RlZAAAAAU=',
         'AAAAAQAAAAAAAAAAAAAAClJvdW5kU3RhdGUAAAAAABAAAAAAAAAAEWNoYWxsZW5nZV9lbmRzX2F0AAAAAAAABgAAAAAAAAASZGlzcHV0ZV9jaGFsbGVuZ2VyAAAAAAPoAAAAEwAAAAAAAAASZGlzcHV0ZV9yZWFzb25fY2lkAAAAAAAQAAAAAAAAABBtZXRob2RvbG9neV9oYXNoAAAD7gAAACAAAAAAAAAACW9wZW5lZF9hdAAAAAAAAAYAAAAAAAAACnBlcmlvZF9lbmQAAAAAAAYAAAAAAAAADHBlcmlvZF9zdGFydAAAAAYAAAAAAAAABXBoYXNlAAAAAAAH0AAAAApSb3VuZFBoYXNlAAAAAAAAAAAACnByb2plY3RfaWQAAAAAA+4AAAAgAAAAAAAAABZwcm9wb3NlZF9hZGRpdGlvbmFsX20zAAAAAAALAAAAAAAAABVwcm9wb3NlZF9ldmlkZW5jZV9jaWQAAAAAAAAQAAAAAAAAABNwcm9wb3NlZF9uaXRyb2dlbl9nAAAAAAsAAAAAAAAAFXByb3Bvc2VkX3Bob3NwaG9ydXNfZwAAAAAAAAsAAAAAAAAAFHJldmVhbF9vcGVuZWRfbGVkZ2VyAAAABAAAAAAAAAAHcmV2ZWFscwAAAAPqAAAH0AAAAA1SZXZlYWxlZEVudHJ5AAAAAAAAAAAAAAhyb3VuZF9pZAAAAAY=',
         'AAAAAAAAAAAAAAAJZ2V0X3JvdW5kAAAAAAAAAgAAAAAAAAAKcHJvamVjdF9pZAAAAAAD7gAAACAAAAAAAAAACHJvdW5kX2lkAAAABgAAAAEAAAPoAAAH0AAAAApSb3VuZFN0YXRlAAA=',
@@ -242,6 +255,7 @@ export class Client extends ContractClient {
         'AAAAAAAAAAAAAAAPcmVtb3ZlX3ZlcmlmaWVyAAAAAAIAAAAAAAAABWFkbWluAAAAAAAAEwAAAAAAAAAIdmVyaWZpZXIAAAATAAAAAA==',
         'AAAAAAAAAAAAAAAPcmVxdWVzdF91bnN0YWtlAAAAAAIAAAAAAAAACHZlcmlmaWVyAAAAEwAAAAAAAAAGYW1vdW50AAAAAAALAAAAAA==',
         'AAAAAAAAATVSZXNvbHZlIGEgZGlzcHV0ZWQgcm91bmQgKFByb3RvY29sIENvdW5jaWwgLyBhZG1pbiBvbmx5KS4KLSBJZiBgdXBob2xkX2Rpc3B1dGUgPT0gdHJ1ZWA6IG1hcmtzIHJvdW5kIGBSZWplY3RlZGAgKDAgY3JlZGl0cyBtaW50ZWQpIGFuZApvcHRpb25hbGx5IHNsYXNoZXMgYWxsIHZlcmlmaWVycyB3aG8gcmV2ZWFsZWQgZnJhdWR1bGVudCBkYXRhLgotIElmIGB1cGhvbGRfZGlzcHV0ZSA9PSBmYWxzZWA6IGRpc21pc3NlcyB0aGUgZGlzcHV0ZSBhbmQgaW1tZWRpYXRlbHkgZmluYWxpemVzCmFuZCBtaW50cyB0aGUgdmVyaWZpZWQgY3JlZGl0cy4AAAAAAAAPcmVzb2x2ZV9kaXNwdXRlAAAAAAUAAAAAAAAABWFkbWluAAAAAAAAEwAAAAAAAAAKcHJvamVjdF9pZAAAAAAD7gAAACAAAAAAAAAACHJvdW5kX2lkAAAABgAAAAAAAAAOdXBob2xkX2Rpc3B1dGUAAAAAAAEAAAAAAAAAD3NsYXNoX3ZlcmlmaWVycwAAAAABAAAAAQAAA+gAAAfQAAAADVZlcmlmaWVkQ2xhaW0AAAA=',
+        'AAAAAAAAAAAAAAAQZ2V0X2FjdGl2ZV9yb3VuZAAAAAEAAAAAAAAACnByb2plY3RfaWQAAAAAA+4AAAAgAAAAAQAAA+gAAAAG',
         'AAAABQAAAAAAAAAAAAAAEkNsYWltUmV2ZWFsZWRFdmVudAAAAAAAAQAAAA5jbGFpbV9yZXZlYWxlZAAAAAAABQAAAAAAAAAKcHJvamVjdF9pZAAAAAAD7gAAACAAAAABAAAAAAAAAAh2ZXJpZmllcgAAABMAAAABAAAAAAAAAAhyb3VuZF9pZAAAAAYAAAAAAAAAAAAAABFuZXRfYWRkaXRpb25hbF9tMwAAAAAAAAsAAAAAAAAAAAAAAAxldmlkZW5jZV9jaWQAAAAQAAAAAAAAAAI=',
         'AAAABQAAAAAAAAAAAAAAElJvdW5kRGlzcHV0ZWRFdmVudAAAAAAAAQAAAA5yb3VuZF9kaXNwdXRlZAAAAAAABAAAAAAAAAAKcHJvamVjdF9pZAAAAAAD7gAAACAAAAABAAAAAAAAAAhyb3VuZF9pZAAAAAYAAAABAAAAAAAAAApjaGFsbGVuZ2VyAAAAAAATAAAAAAAAAAAAAAAKcmVhc29uX2NpZAAAAAAAEAAAAAAAAAAC',
         'AAAABQAAAAAAAAAAAAAAElJvdW5kUmVqZWN0ZWRFdmVudAAAAAAAAQAAAA5yb3VuZF9yZWplY3RlZAAAAAAAAwAAAAAAAAAKcHJvamVjdF9pZAAAAAAD7gAAACAAAAABAAAAAAAAAAhyb3VuZF9pZAAAAAYAAAABAAAAAAAAABFzbGFzaGVkX3ZlcmlmaWVycwAAAAAAAAQAAAAAAAAAAg==',
@@ -251,11 +265,14 @@ export class Client extends ContractClient {
         'AAAABQAAAAAAAAAAAAAAE1ZlcmlmaWVyU3Rha2VkRXZlbnQAAAAAAQAAAA92ZXJpZmllcl9zdGFrZWQAAAAAAgAAAAAAAAAIdmVyaWZpZXIAAAATAAAAAQAAAAAAAAAGYW1vdW50AAAAAAALAAAAAAAAAAI=',
         'AAAAAAAAAAAAAAASZ2V0X3ZlcmlmaWVyX25vbmNlAAAAAAACAAAAAAAAAApwcm9qZWN0X2lkAAAAAAPuAAAAIAAAAAAAAAAIdmVyaWZpZXIAAAATAAAAAQAAAAY=',
         'AAAAAAAAAAAAAAASaXNfdmVyaWZpZXJfYWN0aXZlAAAAAAABAAAAAAAAAAh2ZXJpZmllcgAAABMAAAABAAAAAQ==',
+        'AAAABQAAAAAAAAAAAAAAFE91dGxpZXJEZXRlY3RlZEV2ZW50AAAAAQAAABBvdXRsaWVyX2RldGVjdGVkAAAABgAAAAAAAAAKcHJvamVjdF9pZAAAAAAD7gAAACAAAAABAAAAAAAAAAh2ZXJpZmllcgAAABMAAAABAAAAAAAAAAhyb3VuZF9pZAAAAAYAAAAAAAAAAAAAAAtyZXBvcnRlZF9tMwAAAAALAAAAAAAAAAAAAAAJbWVkaWFuX20zAAAAAAAACwAAAAAAAAAAAAAADWRldmlhdGlvbl9icHMAAAAAAAAEAAAAAAAAAAI=',
         'AAAABQAAAAAAAAAAAAAAFFZlcmlmaWVyU2xhc2hlZEV2ZW50AAAAAQAAABB2ZXJpZmllcl9zbGFzaGVkAAAAAwAAAAAAAAAIdmVyaWZpZXIAAAATAAAAAQAAAAAAAAAGYW1vdW50AAAAAAALAAAAAAAAAAAAAAAGcmVhc29uAAAAAAAEAAAAAAAAAAI=',
         'AAAAAAAAAAAAAAATY2xhaW1faGlzdG9yeV9jb3VudAAAAAABAAAAAAAAAApwcm9qZWN0X2lkAAAAAAPuAAAAIAAAAAEAAAAG',
         'AAAAAAAAAAAAAAATcHJvamVjdF9yb3VuZF9jb3VudAAAAAABAAAAAAAAAApwcm9qZWN0X2lkAAAAAAPuAAAAIAAAAAEAAAAG',
+        'AAAABQAAAAAAAAAAAAAAFUNvbnRyYWN0VXBncmFkZWRFdmVudAAAAAAAAAEAAAARY29udHJhY3RfdXBncmFkZWQAAAAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAAAAAAAA1uZXdfd2FzbV9oYXNoAAAAAAAD7gAAACAAAAAAAAAAAg==',
         'AAAAAAAAAAAAAAAUc2V0X3Byb2plY3RfcmVnaXN0cnkAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAAEHByb2plY3RfcmVnaXN0cnkAAAATAAAAAA==',
         'AAAABQAAAAAAAAAAAAAAGlJvdW5kUGVuZGluZ0NoYWxsZW5nZUV2ZW50AAAAAAABAAAAF3JvdW5kX3BlbmRpbmdfY2hhbGxlbmdlAAAAAAUAAAAAAAAACnByb2plY3RfaWQAAAAAA+4AAAAgAAAAAQAAAAAAAAAIcm91bmRfaWQAAAAGAAAAAQAAAAAAAAAUbWVkaWFuX2FkZGl0aW9uYWxfbTMAAAALAAAAAAAAAAAAAAAMZXZpZGVuY2VfY2lkAAAAEAAAAAAAAAAAAAAAEWNoYWxsZW5nZV9lbmRzX2F0AAAAAAAABgAAAAAAAAAC',
+        'AAAAAAAAAAAAAAAdZ2V0X2xhc3RfZmluYWxpemVkX3BlcmlvZF9lbmQAAAAAAAABAAAAAAAAAApwcm9qZWN0X2lkAAAAAAPuAAAAIAAAAAEAAAAG',
       ]),
       options,
     );
@@ -275,6 +292,7 @@ export class Client extends ContractClient {
     stake: this.txFromJson<void>,
     paused: this.txFromJson<boolean>,
     unpause: this.txFromJson<void>,
+    upgrade: this.txFromJson<void>,
     get_round: this.txFromJson<RoundState | null>,
     get_stake: this.txFromJson<StakeInfo>,
     get_config: this.txFromJson<OracleConfig>,
@@ -294,12 +312,14 @@ export class Client extends ContractClient {
     remove_verifier: this.txFromJson<void>,
     request_unstake: this.txFromJson<void>,
     resolve_dispute: this.txFromJson<VerifiedClaim | null>,
+    get_active_round: this.txFromJson<bigint | null>,
     get_claim_history: this.txFromJson<Array<VerifiedClaim>>,
     get_verifier_nonce: this.txFromJson<bigint>,
     is_verifier_active: this.txFromJson<boolean>,
     claim_history_count: this.txFromJson<bigint>,
     project_round_count: this.txFromJson<bigint>,
     set_project_registry: this.txFromJson<void>,
+    get_last_finalized_period_end: this.txFromJson<bigint>,
   };
 
   /** @deprecated Use fromJson instead. */
@@ -372,10 +392,25 @@ export class Client extends ContractClient {
     return this.spec.eventTopicFilter('VerifierStakedEvent', topicValues);
   }
   /**
+   * Build a topics filter row for the "OutlierDetectedEvent" event, for use in `Api.EventFilter.topics` when calling `server.getEvents`. Omitted fields match any value.
+   */
+  outlierDetectedEventEventFilter(topicValues?: {
+    project_id?: Uint8Array;
+    verifier?: string | Address;
+  }): string[] {
+    return this.spec.eventTopicFilter('OutlierDetectedEvent', topicValues);
+  }
+  /**
    * Build a topics filter row for the "VerifierSlashedEvent" event, for use in `Api.EventFilter.topics` when calling `server.getEvents`. Omitted fields match any value.
    */
   verifierSlashedEventEventFilter(topicValues?: { verifier?: string | Address }): string[] {
     return this.spec.eventTopicFilter('VerifierSlashedEvent', topicValues);
+  }
+  /**
+   * Build a topics filter row for the "ContractUpgradedEvent" event, for use in `Api.EventFilter.topics` when calling `server.getEvents`. Omitted fields match any value.
+   */
+  contractUpgradedEventEventFilter(): string[] {
+    return this.spec.eventTopicFilter('ContractUpgradedEvent');
   }
   /**
    * Build a topics filter row for the "RoundPendingChallengeEvent" event, for use in `Api.EventFilter.topics` when calling `server.getEvents`. Omitted fields match any value.

@@ -1,0 +1,2 @@
+ALTER TABLE projects
+  ALTER COLUMN contract_id TYPE VARCHAR(64);

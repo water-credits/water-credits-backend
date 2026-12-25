@@ -909,4 +909,98 @@ describe('OracleService', () => {
       );
     });
   });
+
+  describe('MRV round lifecycle orchestration', () => {
+    it('executes openMrvRound, commitMrvRound, beginMrvReveal, revealMrvRound, and finalizeMrvRound', async () => {
+      const configService = service['configService'];
+      jest.spyOn(configService, 'get').mockImplementation((key: string) => {
+        if (key === 'stellar.contractMrvOracle') {
+          return 'CMRV123';
+        }
+        if (key === 'oracle.address') {
+          return 'GVERIFIER1';
+        }
+        return undefined;
+      });
+
+      jest.spyOn(service['projectRepo'], 'findOne').mockResolvedValue({
+        id: 'proj-1',
+        contractId: 'cd'.repeat(32),
+        methodology: 'VWBA-2.0-WETLAND',
+        areaHectares: 100,
+      } as any);
+      jest.spyOn(service['governanceConfigRepo'], 'findOne').mockResolvedValue(null);
+
+      (service['creditScoringService'] as unknown as Record<string, unknown>).assessVwbaBenefit =
+        jest.fn().mockReturnValue({
+          methodologyId: 'VWBA-2.0-WETLAND',
+          netAdditionalM3: { toFixed: () => '100.0000000' } as any,
+          netAdditionalStroops: 1_000_000_000n,
+          nitrogenRemovedG: 500n,
+          phosphorusRemovedG: 50n,
+          ecologicalGate: { passed: true, failures: [] },
+          evidenceDigestHex: 'aa'.repeat(32),
+          evidenceBundle: {},
+        });
+
+      const stellar = service['stellarService'] as unknown as Record<string, jest.Mock>;
+      stellar.openMrvRound = jest.fn().mockResolvedValue({ txHash: 'tx-open', roundId: 4 });
+      stellar.getVerifierNonce = jest.fn().mockResolvedValue(2);
+      stellar.computeMrvCommitment = jest.fn().mockResolvedValue(Buffer.alloc(32, 0xee));
+      stellar.commitMrvClaim = jest.fn().mockResolvedValue({ txHash: 'tx-commit' });
+      stellar.beginMrvReveal = jest.fn().mockResolvedValue({ txHash: 'tx-begin' });
+      stellar.revealMrvClaim = jest.fn().mockResolvedValue({ txHash: 'tx-reveal' });
+      stellar.finalizeMrvRound = jest.fn().mockResolvedValue({ txHash: 'tx-final' });
+
+      const opened = await service.openMrvRound({
+        projectId: 'proj-1',
+        periodStart: 100,
+        periodEnd: 200,
+      });
+      expect(opened).toEqual({
+        txHash: 'tx-open',
+        roundId: 4,
+        projectIdHex: 'cd'.repeat(32),
+      });
+
+      let savedSub: OracleSubmission | null = null;
+      submissionRepo.create.mockImplementation((x: OracleSubmission) => ({
+        ...x,
+        id: 'sub-mrv-1',
+      }));
+      submissionRepo.save.mockImplementation(async (x: OracleSubmission) => {
+        savedSub = x;
+        return x;
+      });
+
+      const committed = await service.commitMrvRound(4, {
+        projectId: 'proj-1',
+        readings: { ph: 7.2, inflowLps: 50, outflowLps: 20 },
+      });
+      expect(committed.txHash).toBe('tx-commit');
+      expect(committed.nonce).toBe(3);
+
+      await service.beginMrvReveal(4, 'proj-1');
+      expect(stellar.beginMrvReveal).toHaveBeenCalledWith('CMRV123', expect.any(Buffer), 4);
+
+      submissionRepo.find.mockResolvedValue([savedSub]);
+      const revealed = await service.revealMrvRound(4, { projectId: 'proj-1' });
+      expect(revealed.txHash).toBe('tx-reveal');
+      expect(stellar.revealMrvClaim).toHaveBeenCalledWith(
+        'CMRV123',
+        expect.any(Buffer),
+        4,
+        expect.objectContaining({
+          nonce: 3n,
+          net_additional_m3: 1_000_000_000n,
+          nitrogen_removed_g: 500n,
+          phosphorus_removed_g: 50n,
+        }),
+      );
+
+      const finalized = await service.finalizeMrvRound(4, 'proj-1');
+      expect(finalized.txHash).toBe('tx-final');
+      expect(savedSub!.status).toBe(SubmissionStatus.CONFIRMED);
+    });
+  });
 });

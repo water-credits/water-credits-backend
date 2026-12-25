@@ -14,7 +14,7 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { GovernanceService } from './governance.service';
 import { CreateProposalDto } from './dto/create-proposal.dto';
-import { VoteDto } from './dto/vote.dto';
+import { SubmitVoteDto, VoteDto } from './dto/vote.dto';
 import { GovernanceQueryDto } from './dto/governance-query.dto';
 import { UpdateGovernanceConfigDto } from './dto/update-governance-config.dto';
 import { PendingConfigChangeDto } from './dto/pending-config-change.dto';
@@ -127,6 +127,32 @@ export class GovernanceController {
     @Body() dto: CreateProposalDto,
   ): Promise<Proposal> {
     return this.governanceService.createProposal(proposer, dto);
+  }
+
+  @Post('proposals/:id/vote/prepare')
+  @Roles(UserRole.ADMIN, UserRole.VERIFIER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Prepare an unsigned Soroban governance vote transaction (non-custodial)',
+  })
+  async prepareVote(
+    @Param('id') id: string,
+    @CurrentUser('wallet') voter: string,
+    @Body() dto: VoteDto,
+  ): Promise<{ unsignedXdr?: string; networkPassphrase?: string; proposal: Proposal }> {
+    return this.governanceService.prepareVote(id, voter, dto);
+  }
+
+  @Post('proposals/:id/vote/submit')
+  @Roles(UserRole.ADMIN, UserRole.VERIFIER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Submit a wallet-signed governance vote transaction' })
+  async submitVote(
+    @Param('id') id: string,
+    @CurrentUser('wallet') voter: string,
+    @Body() dto: SubmitVoteDto,
+  ): Promise<Proposal> {
+    return this.governanceService.submitSignedVote(id, voter, dto);
   }
 
   @Post('proposals/:id/vote')

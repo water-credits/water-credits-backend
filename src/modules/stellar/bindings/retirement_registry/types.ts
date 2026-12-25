@@ -29,6 +29,17 @@ export interface CallerAuthorizedEventEvent {
 }
 
 /**
+ * Event: ContractUpgradedEvent
+ */
+export interface ContractUpgradedEventEvent {
+  name: 'ContractUpgradedEvent';
+  data: {
+    admin?: string;
+    new_wasm_hash?: Uint8Array;
+  };
+}
+
+/**
  * Event: RetirementRecordedEvent
  */
 export interface RetirementRecordedEventEvent {
@@ -47,4 +58,7 @@ export interface RetirementRecordedEventEvent {
     timestamp?: bigint;
   };
 }
-export type ContractEvent = CallerAuthorizedEventEvent | RetirementRecordedEventEvent;
+export type ContractEvent =
+  | CallerAuthorizedEventEvent
+  | ContractUpgradedEventEvent
+  | RetirementRecordedEventEvent;

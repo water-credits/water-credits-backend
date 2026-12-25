@@ -1071,4 +1071,45 @@ describe('CreditsService — getCreditOverview and getProjectCredits', () => {
       await expect(service.getProjectCredits('missing')).rejects.toThrow(NotFoundException);
     });
   });
+
+  describe('submitSignedRetirement certificate pinning', () => {
+    it('pins an IPFS certificate and persists certificateIpfsUri when CertificateService succeeds', async () => {
+      const pending = {
+        id: 'ret-1',
+        userId: 'user-1',
+        projectId: 'proj-1',
+        amount: 25,
+        purpose: 'Water Positive',
+        txHash: '',
+        certificateIpfsUri: null,
+        retiredAt: new Date('2026-01-01T00:00:00Z'),
+      } as any;
+      retirementRepo.findOne.mockResolvedValue(pending);
+      retirementRepo.save.mockImplementation(async (r: any) => r);
+      const submitSignedTransaction = jest.fn().mockResolvedValue({ txHash: 'tx-abc-123' });
+      const certService = {
+        uploadRetirementCertificate: jest.fn().mockResolvedValue('ipfs://bafycert123'),
+      };
+      const localService = new CreditsService(
+        retirementRepo as any,
+        projectRepo as any,
+        { findOne: jest.fn() } as any,
+        { add: jest.fn() } as any,
+        { get: jest.fn() } as any,
+        { submitSignedTransaction } as any,
+        certService as any,
+      );
+
+      const result = await localService.submitSignedRetirement('user-1', {
+        retirementId: 'ret-1',
+        signedXdr: 'AAAA',
+      });
+
+      expect(submitSignedTransaction).toHaveBeenCalledWith('AAAA');
+      expect(certService.uploadRetirementCertificate).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'ret-1', txHash: 'tx-abc-123' }),
+      );
+      expect(result.certificateIpfsUri).toBe('ipfs://bafycert123');
+    });
+  });
 });

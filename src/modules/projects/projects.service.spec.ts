@@ -747,4 +747,60 @@ describe('ProjectsService', () => {
       expect(projectRepo.remove).not.toHaveBeenCalled();
     });
   });
+
+  describe('registerOnChain', () => {
+    it('registers project on project_registry and persists contractId and creditTokenAddress', async () => {
+      const project = makeProject({
+        owner: { wallet: 'GOWNERWALLET' } as never,
+        methodology: 'VWBA-2.0-WETLAND',
+      });
+      projectRepo.findOne.mockResolvedValue(project);
+      projectRepo.save.mockImplementation(async (p: Project) => p);
+
+      const stellarService = {
+        registerProject: jest.fn().mockResolvedValue({
+          txHash: 'tx-reg-1',
+          projectIdHex: 'ab'.repeat(32),
+          creditTokenAddress: 'CDEPLOYEDTOKEN123',
+        }),
+      };
+      const configService = {
+        get: jest.fn((key: string) =>
+          key === 'stellar.contractProjectRegistry' ? 'CREGISTRY123' : undefined,
+        ),
+      };
+      const localService = new ProjectsService(
+        projectRepo as never,
+        retirementRepo as never,
+        stellarService as never,
+        configService as never,
+      );
+
+      const saved = await localService.registerOnChain(
+        'proj-uuid-1',
+        'user-uuid-1',
+        UserRole.FARMER,
+        {
+          tokenSymbol: 'VWBC-TEST',
+          hydrobasinsId: 'HB06-1060000010',
+          vintageYear: 2026,
+          annualCapM3: 10000,
+        },
+      );
+
+      expect(stellarService.registerProject).toHaveBeenCalledWith(
+        'CREGISTRY123',
+        expect.objectContaining({
+          tokenSymbol: 'VWBC-TEST',
+          hydrobasinsId: 'HB06-1060000010',
+          ownerAddress: 'GOWNERWALLET',
+          methodologyId: 'VWBA-2.0-WETLAND',
+          annualCapM3: 10000,
+        }),
+      );
+      expect(saved.contractId).toBe('ab'.repeat(32));
+      expect(saved.creditTokenAddress).toBe('CDEPLOYEDTOKEN123');
+      expect(saved.status).toBe(ProjectStatus.REGISTERED);
+    });
+  });
 });

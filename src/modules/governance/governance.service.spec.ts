@@ -1673,4 +1673,47 @@ describe('GovernanceService', () => {
       expect(second.status).toBe(ProposalStatus.EXPIRED);
     });
   });
+
+  describe('non-custodial voting (prepareVote & submitSignedVote)', () => {
+    it('returns unsignedXdr when proposal has onChainProposalId and governance contract is configured', async () => {
+      const proposal = makeProposal({ onChainProposalId: 7 });
+      proposalRepo.findOne.mockResolvedValue(proposal);
+      voteRepo.findOne.mockResolvedValue(null);
+      configService.get.mockImplementation((key: string) =>
+        key === 'stellar.contractGovernance' ? 'CGOV123' : undefined,
+      );
+      stellarService.prepareVoteTransaction = jest.fn().mockResolvedValue({
+        unsignedXdr: 'UNSIGNED_XDR',
+        networkPassphrase: 'Test SDF Network ; September 2015',
+      });
+
+      const res = await service.prepareVote('prop-uuid-1', 'GVOTER', { vote: 'for' });
+      expect(res.unsignedXdr).toBe('UNSIGNED_XDR');
+      expect(stellarService.prepareVoteTransaction).toHaveBeenCalledWith(
+        'CGOV123',
+        'GVOTER',
+        7,
+        true,
+      );
+    });
+
+    it('submits signed XDR and records vote via vote() supporting { vote: "against" }', async () => {
+      stellarService.submitSignedTransaction = jest.fn().mockResolvedValue({ txHash: 'tx-vote-1' });
+      stellarService.getNetwork = jest
+        .fn()
+        .mockResolvedValue({ passphrase: 'Test SDF Network ; September 2015' });
+      const voteSpy = jest
+        .spyOn(service, 'vote')
+        .mockResolvedValue(makeProposal({ votesAgainst: 1 }));
+
+      const res = await service.submitSignedVote('prop-uuid-1', 'GVOTER', {
+        signedXdr: 'SIGNED_XDR_STUB',
+        vote: 'against',
+      });
+
+      expect(stellarService.submitSignedTransaction).toHaveBeenCalledWith('SIGNED_XDR_STUB');
+      expect(voteSpy).toHaveBeenCalledWith('prop-uuid-1', 'GVOTER', { approve: false });
+      expect(res.votesAgainst).toBe(1);
+    });
+  });
 });

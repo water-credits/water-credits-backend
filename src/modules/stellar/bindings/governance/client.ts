@@ -4,7 +4,7 @@ import {
   GovernanceConfig,
   Proposal,
   ContractEvent,
-} from './types.js';
+} from './types';
 import {
   Spec,
   AssembledTransaction,
@@ -35,6 +35,10 @@ export interface Client {
     },
     options?: MethodOptions,
   ): Promise<AssembledTransaction<bigint>>;
+  upgrade(
+    args: { admin: string | Address; new_wasm_hash: Uint8Array },
+    options?: MethodOptions,
+  ): Promise<AssembledTransaction<void>>;
   add_member(
     args: { admin: string | Address; member: string | Address },
     options?: MethodOptions,
@@ -84,6 +88,7 @@ export class Client extends ContractClient {
         'AAAAAAAAAAAAAAAFYWRtaW4AAAAAAAAAAAAAAQAAABM=',
         'AAAAAAAAAAAAAAAHZXhlY3V0ZQAAAAACAAAAAAAAAAhleGVjdXRvcgAAABMAAAAAAAAAC3Byb3Bvc2FsX2lkAAAAAAYAAAABAAAD6gAAAAE=',
         'AAAAAAAAAAAAAAAHcHJvcG9zZQAAAAAFAAAAAAAAAAhwcm9wb3NlcgAAABMAAAAAAAAABXRpdGxlAAAAAAAAEAAAAAAAAAALZGVzY3JpcHRpb24AAAAAEAAAAAAAAAAHYWN0aW9ucwAAAAPqAAAH0AAAABBHb3Zlcm5hbmNlQWN0aW9uAAAAAAAAABdhbGxvd19wYXJ0aWFsX2V4ZWN1dGlvbgAAAAABAAAAAQAAAAY=',
+        'AAAAAAAAAAAAAAAHdXBncmFkZQAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAADW5ld193YXNtX2hhc2gAAAAAAAPuAAAAIAAAAAA=',
         'AAAAAAAAAAAAAAAKYWRkX21lbWJlcgAAAAAAAgAAAAAAAAAFYWRtaW4AAAAAAAATAAAAAAAAAAZtZW1iZXIAAAAAABMAAAAA',
         'AAAAAAAAAAAAAAAKZ2V0X2NvbmZpZwAAAAAAAAAAAAEAAAfQAAAAEEdvdmVybmFuY2VDb25maWc=',
         'AAAAAAAAAEhJbml0aWFsaXplIHRoZSBQcm90b2NvbCBDb3VuY2lsIE11bHRpc2lnICYgVGltZWxvY2sgZ292ZXJuYW5jZSBjb250cmFjdC4AAAAKaW5pdGlhbGl6ZQAAAAAAAwAAAAAAAAAFYWRtaW4AAAAAAAATAAAAAAAAAAdtZW1iZXJzAAAAA+oAAAATAAAAAAAAAAZjb25maWcAAAAAB9AAAAAQR292ZXJuYW5jZUNvbmZpZwAAAAA=',
@@ -101,6 +106,7 @@ export class Client extends ContractClient {
         'AAAAAAAAAAAAAAAPZmluYWxpemVfdm90aW5nAAAAAAEAAAAAAAAAC3Byb3Bvc2FsX2lkAAAAAAYAAAABAAAH0AAAAA5Qcm9wb3NhbFN0YXR1cwAA',
         'AAAABQAAAAAAAAAAAAAAEk1lbWJlckNoYW5nZWRFdmVudAAAAAAAAQAAAA5tZW1iZXJfY2hhbmdlZAAAAAAAAgAAAAAAAAAGbWVtYmVyAAAAAAATAAAAAQAAAAAAAAAFYWRkZWQAAAAAAAABAAAAAAAAAAI=',
         'AAAABQAAAAAAAAAAAAAAFFByb3Bvc2FsQ3JlYXRlZEV2ZW50AAAAAQAAABBwcm9wb3NhbF9jcmVhdGVkAAAABAAAAAAAAAALcHJvcG9zYWxfaWQAAAAABgAAAAEAAAAAAAAACHByb3Bvc2VyAAAAEwAAAAEAAAAAAAAABXRpdGxlAAAAAAAAEAAAAAAAAAAAAAAADnZvdGluZ19lbmRzX2F0AAAAAAAGAAAAAAAAAAI=',
+        'AAAABQAAAAAAAAAAAAAAFUNvbnRyYWN0VXBncmFkZWRFdmVudAAAAAAAAAEAAAARY29udHJhY3RfdXBncmFkZWQAAAAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAAAAAAAA1uZXdfd2FzbV9oYXNoAAAAAAAD7gAAACAAAAAAAAAAAg==',
         'AAAABQAAAAAAAAAAAAAAFVByb3Bvc2FsRXhlY3V0ZWRFdmVudAAAAAAAAAEAAAARcHJvcG9zYWxfZXhlY3V0ZWQAAAAAAAADAAAAAAAAAAtwcm9wb3NhbF9pZAAAAAAGAAAAAQAAAAAAAAAIZXhlY3V0b3IAAAATAAAAAAAAAAAAAAAOYWN0aW9uX3Jlc3VsdHMAAAAAA+oAAAABAAAAAAAAAAI=',
         'AAAABQAAAAAAAAAAAAAAFlByb3Bvc2FsQ2FuY2VsbGVkRXZlbnQAAAAAAAEAAAAScHJvcG9zYWxfY2FuY2VsbGVkAAAAAAABAAAAAAAAAAtwcm9wb3NhbF9pZAAAAAAGAAAAAQAAAAI=',
         'AAAAAAAAAAAAAAAbcmVnaXN0ZXJfcHJvdGVjdGVkX2NvbnRyYWN0AAAAAAIAAAAAAAAABWFkbWluAAAAAAAAEwAAAAAAAAANY29udHJhY3RfYWRkcgAAAAAAABMAAAAA',
@@ -123,6 +129,7 @@ export class Client extends ContractClient {
     admin: this.txFromJson<string>,
     execute: this.txFromJson<Array<boolean>>,
     propose: this.txFromJson<bigint>,
+    upgrade: this.txFromJson<void>,
     add_member: this.txFromJson<void>,
     get_config: this.txFromJson<GovernanceConfig>,
     initialize: this.txFromJson<void>,
@@ -168,6 +175,12 @@ export class Client extends ContractClient {
     proposer?: string | Address;
   }): string[] {
     return this.spec.eventTopicFilter('ProposalCreatedEvent', topicValues);
+  }
+  /**
+   * Build a topics filter row for the "ContractUpgradedEvent" event, for use in `Api.EventFilter.topics` when calling `server.getEvents`. Omitted fields match any value.
+   */
+  contractUpgradedEventEventFilter(): string[] {
+    return this.spec.eventTopicFilter('ContractUpgradedEvent');
   }
   /**
    * Build a topics filter row for the "ProposalExecutedEvent" event, for use in `Api.EventFilter.topics` when calling `server.getEvents`. Omitted fields match any value.

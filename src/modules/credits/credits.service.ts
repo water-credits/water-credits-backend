@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
@@ -10,6 +16,7 @@ import { CreditQueryDto } from './dto/credit-query.dto';
 import { Project, ProjectStatus } from '../projects/entities/project.entity';
 import { User } from '../users/entities/user.entity';
 import { StellarService } from '../stellar/stellar.service';
+import { CertificateService } from './certificate.service';
 import { paginate, PaginatedList } from '../../common/pagination';
 
 // Shape of the response for GET /credits
@@ -53,6 +60,8 @@ export class CreditsService {
     private readonly retirementsQueue: Queue,
     private readonly configService: ConfigService,
     private readonly stellarService: StellarService,
+    @Optional()
+    private readonly certificateService?: CertificateService,
   ) {}
 
   async getPortfolio(userId: string): Promise<{
@@ -243,7 +252,18 @@ export class CreditsService {
     const { txHash } = await this.stellarService.submitSignedTransaction(dto.signedXdr);
     retirement.txHash = txHash;
     retirement.retiredAt = new Date();
-    return this.retirementRepo.save(retirement);
+    const saved = await this.retirementRepo.save(retirement);
+
+    // Best-effort IPFS pinning so non-custodial retirements receive certificates immediately.
+    if (this.certificateService && !saved.certificateIpfsUri) {
+      const ipfsUri = await this.certificateService.uploadRetirementCertificate(saved);
+      if (ipfsUri) {
+        saved.certificateIpfsUri = ipfsUri;
+        return this.retirementRepo.save(saved);
+      }
+    }
+
+    return saved;
   }
 
   /**

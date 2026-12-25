@@ -1,4 +1,11 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+  Optional,
+} from '@nestjs/common';
+import { createHash, randomBytes } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
@@ -7,7 +14,9 @@ import { ConfigService } from '@nestjs/config';
 import { OracleSubmission, SubmissionStatus } from './entities/oracle-submission.entity';
 import { OracleQueryDto } from './dto/oracle-query.dto';
 import { TriggerSubmissionDto } from './dto/trigger-submission.dto';
+import { CommitMrvRoundDto, OpenMrvRoundDto, RevealMrvRoundDto } from './dto/mrv-round.dto';
 import { StellarService } from '../stellar/stellar.service';
+import { StellarClient } from '../stellar/stellar.client';
 import { SensorReading } from '../sensors/entities/sensor-reading.entity';
 import { Project } from '../projects/entities/project.entity';
 import { GovernanceConfig } from '../governance/entities/governance-config.entity';
@@ -65,6 +74,8 @@ export class OracleService {
     @InjectRepository(ReadingBatch)
     private readonly batchRepo: Repository<ReadingBatch>,
     private readonly creditScoringService: CreditScoringService,
+    @Optional()
+    private readonly stellarClient?: StellarClient,
   ) {}
 
   async getStatus(): Promise<{
@@ -267,6 +278,288 @@ export class OracleService {
       startTime: row.startTime ?? new Date(),
       endTime: row.endTime ?? new Date(),
     };
+  }
+
+  // ── Full Commit-Reveal-Finalize MRV Round Orchestration ────────────────
+
+  private getMrvOracleContractId(): string {
+    const id =
+      this.configService.get<string>('stellar.contractMrvOracle') ||
+      this.configService.get<string>('oracle.contractId');
+    if (!id) {
+      throw new BadRequestException('CONTRACT_MRV_ORACLE is not configured');
+    }
+    return id;
+  }
+
+  private resolveProjectIdBytes32(project: Project | null, projectId: string): Buffer {
+    const candidate = project?.contractId ?? projectId;
+    const stripped = candidate.replace(/^0x/, '');
+    if (/^[0-9a-fA-F]{64}$/.test(stripped)) {
+      return Buffer.from(stripped, 'hex');
+    }
+    return Buffer.from(createHash('sha256').update(projectId).digest());
+  }
+
+  async openMrvRound(
+    dto: OpenMrvRoundDto,
+  ): Promise<{ txHash: string; roundId: number; projectIdHex: string }> {
+    const oracleContractId = this.getMrvOracleContractId();
+    if (dto.periodEnd <= dto.periodStart) {
+      throw new BadRequestException('periodEnd must be greater than periodStart');
+    }
+
+    const project = await this.projectRepo.findOne({ where: { id: dto.projectId } });
+    const projectBytes = this.resolveProjectIdBytes32(project, dto.projectId);
+    const methodologyHash = dto.methodologyHashHex
+      ? Buffer.from(dto.methodologyHashHex.replace(/^0x/, ''), 'hex')
+      : Buffer.from(
+          createHash('sha256')
+            .update(project?.methodology ?? 'VWBA-2.0-WETLAND')
+            .digest(),
+        );
+
+    const { txHash, roundId } = await this.stellarService.openMrvRound(
+      oracleContractId,
+      projectBytes,
+      dto.periodStart,
+      dto.periodEnd,
+      methodologyHash,
+    );
+
+    return {
+      txHash,
+      roundId,
+      projectIdHex: projectBytes.toString('hex'),
+    };
+  }
+
+  async commitMrvRound(
+    roundId: number,
+    dto: CommitMrvRoundDto,
+  ): Promise<{
+    submission: OracleSubmission;
+    txHash: string;
+    roundId: number;
+    nonce: number;
+    commitmentHex: string;
+  }> {
+    const oracleContractId = this.getMrvOracleContractId();
+    const project = await this.projectRepo.findOne({ where: { id: dto.projectId } });
+    const projectBytes = this.resolveProjectIdBytes32(project, dto.projectId);
+    const config = await this.governanceConfigRepo.findOne({ where: { id: 1 } });
+
+    let readings = dto.readings;
+    if (!readings || Object.keys(readings).length === 0) {
+      const agg = await this.aggregateReadings(dto.projectId);
+      readings = {
+        ph: agg.medianPh,
+        turbidity: agg.medianTurbidity,
+        dissolvedOxygen: agg.medianDissolvedOxygen,
+        flowRate: agg.medianFlowRate,
+        nitrogen: agg.medianNitrogen,
+        phosphorus: agg.medianPhosphorus,
+        temperature: agg.medianTemperature,
+      };
+    }
+
+    const assessment = this.creditScoringService.assessVwbaBenefit({
+      projectId: dto.projectId,
+      methodologyId: project?.methodology ?? 'VWBA-2.0-WETLAND',
+      areaHectares: Number(project?.areaHectares ?? 1),
+      periodSeconds: dto.periodSeconds ?? 3600,
+      readings,
+      config: config ?? undefined,
+    });
+
+    const verifierAddress =
+      this.stellarClient?.getKeypair().publicKey() ??
+      this.configService.get<string>('oracle.address') ??
+      '';
+    const currentNonce = await this.stellarService.getVerifierNonce(
+      oracleContractId,
+      projectBytes,
+      verifierAddress,
+    );
+    const nonce = currentNonce + 1;
+    const salt = randomBytes(32);
+    const evidenceCid =
+      dto.evidenceCid || `ipfs://mrv-${assessment.evidenceDigestHex.slice(0, 46)}`;
+
+    const commitment = await this.stellarService.computeMrvCommitment(
+      oracleContractId,
+      projectBytes,
+      roundId,
+      nonce,
+      assessment.netAdditionalStroops,
+      assessment.nitrogenRemovedG,
+      assessment.phosphorusRemovedG,
+      evidenceCid,
+      salt,
+    );
+
+    const { txHash } = await this.stellarService.commitMrvClaim(
+      oracleContractId,
+      projectBytes,
+      roundId,
+      nonce,
+      commitment,
+    );
+
+    const submission = this.submissionRepo.create({
+      projectId: dto.projectId,
+      batchId: null,
+      oracleAddress: verifierAddress,
+      nonce,
+      txHash,
+      status: SubmissionStatus.SUBMITTED,
+      readingsSnapshot: readings,
+      result: {
+        mrvRound: {
+          roundId,
+          nonce,
+          saltHex: salt.toString('hex'),
+          evidenceCid,
+          evidenceDigestHex: assessment.evidenceDigestHex,
+          netAdditionalM3Stroops: assessment.netAdditionalStroops.toString(),
+          nitrogenRemovedG: assessment.nitrogenRemovedG.toString(),
+          phosphorusRemovedG: assessment.phosphorusRemovedG.toString(),
+          commitmentHex: commitment.toString('hex'),
+          commitTxHash: txHash,
+          phase: 'committed',
+        },
+      },
+    });
+    const saved = await this.submissionRepo.save(submission);
+
+    return {
+      submission: saved,
+      txHash,
+      roundId,
+      nonce,
+      commitmentHex: commitment.toString('hex'),
+    };
+  }
+
+  async beginMrvReveal(roundId: number, projectId: string): Promise<{ txHash: string }> {
+    const oracleContractId = this.getMrvOracleContractId();
+    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+    const projectBytes = this.resolveProjectIdBytes32(project, projectId);
+    const { txHash } = await this.stellarService.beginMrvReveal(
+      oracleContractId,
+      projectBytes,
+      roundId,
+    );
+    return { txHash };
+  }
+
+  async revealMrvRound(
+    roundId: number,
+    dto: RevealMrvRoundDto,
+  ): Promise<{ txHash: string; submission: OracleSubmission | null }> {
+    const oracleContractId = this.getMrvOracleContractId();
+    const project = await this.projectRepo.findOne({ where: { id: dto.projectId } });
+    const projectBytes = this.resolveProjectIdBytes32(project, dto.projectId);
+
+    const submission = dto.submissionId
+      ? await this.submissionRepo.findOne({ where: { id: dto.submissionId } })
+      : ((
+          await this.submissionRepo.find({
+            where: { projectId: dto.projectId },
+            order: { createdAt: 'DESC' },
+            take: 25,
+          })
+        ).find((s) => {
+          const meta = s.result?.['mrvRound'] as Record<string, unknown> | undefined;
+          return meta?.['roundId'] === roundId && meta?.['phase'] === 'committed';
+        }) ?? null);
+
+    const meta = (submission?.result?.['mrvRound'] as Record<string, unknown> | undefined) ?? {};
+    const nonce = dto.nonce ?? Number(meta['nonce']);
+    const netAdditionalM3Stroops =
+      dto.netAdditionalM3Stroops ?? String(meta['netAdditionalM3Stroops'] ?? '');
+    const nitrogenRemovedG = dto.nitrogenRemovedG ?? String(meta['nitrogenRemovedG'] ?? '0');
+    const phosphorusRemovedG = dto.phosphorusRemovedG ?? String(meta['phosphorusRemovedG'] ?? '0');
+    const evidenceCid = dto.evidenceCid ?? String(meta['evidenceCid'] ?? '');
+    const saltHex = dto.saltHex ?? String(meta['saltHex'] ?? '');
+
+    if (!nonce || !netAdditionalM3Stroops || !evidenceCid || !saltHex) {
+      throw new BadRequestException(
+        'Missing reveal parameters (no matching committed submission found for this round)',
+      );
+    }
+
+    const { txHash } = await this.stellarService.revealMrvClaim(
+      oracleContractId,
+      projectBytes,
+      roundId,
+      {
+        nonce: BigInt(nonce),
+        net_additional_m3: BigInt(netAdditionalM3Stroops),
+        nitrogen_removed_g: BigInt(nitrogenRemovedG),
+        phosphorus_removed_g: BigInt(phosphorusRemovedG),
+        evidence_cid: evidenceCid,
+        salt: Buffer.from(saltHex.replace(/^0x/, ''), 'hex'),
+      },
+    );
+
+    if (submission) {
+      submission.result = {
+        ...(submission.result ?? {}),
+        mrvRound: {
+          ...meta,
+          revealTxHash: txHash,
+          phase: 'revealed',
+        },
+      };
+      await this.submissionRepo.save(submission);
+    }
+
+    return { txHash, submission };
+  }
+
+  async finalizeMrvRound(roundId: number, projectId: string): Promise<{ txHash: string }> {
+    const oracleContractId = this.getMrvOracleContractId();
+    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+    const projectBytes = this.resolveProjectIdBytes32(project, projectId);
+    const { txHash } = await this.stellarService.finalizeMrvRound(
+      oracleContractId,
+      projectBytes,
+      roundId,
+    );
+
+    const recent = await this.submissionRepo.find({
+      where: { projectId },
+      order: { createdAt: 'DESC' },
+      take: 25,
+    });
+    const matched = recent.find((s) => {
+      const meta = s.result?.['mrvRound'] as Record<string, unknown> | undefined;
+      return meta?.['roundId'] === roundId;
+    });
+    if (matched) {
+      const meta = (matched.result?.['mrvRound'] as Record<string, unknown> | undefined) ?? {};
+      matched.status = SubmissionStatus.CONFIRMED;
+      matched.txHash = txHash;
+      matched.result = {
+        ...(matched.result ?? {}),
+        mrvRound: {
+          ...meta,
+          finalizeTxHash: txHash,
+          phase: 'finalized',
+        },
+      };
+      await this.submissionRepo.save(matched);
+    }
+
+    return { txHash };
+  }
+
+  async getMrvRound(projectId: string, roundId: number): Promise<unknown> {
+    const oracleContractId = this.getMrvOracleContractId();
+    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+    const projectBytes = this.resolveProjectIdBytes32(project, projectId);
+    return this.stellarService.getMrvRound(oracleContractId, projectBytes, roundId);
   }
 
   // ── Nonce-gap detection ─────────────────────────────────────────────────

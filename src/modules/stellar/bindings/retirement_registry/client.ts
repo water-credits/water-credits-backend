@@ -1,4 +1,4 @@
-import { RetirementRecord, ContractEvent } from './types.js';
+import { RetirementRecord, ContractEvent } from './types';
 import {
   Spec,
   AssembledTransaction,
@@ -10,6 +10,10 @@ import {
 import { Address, xdr } from '@stellar/stellar-sdk';
 
 export interface Client {
+  upgrade(
+    args: { admin: string | Address; new_wasm_hash: Uint8Array },
+    options?: MethodOptions,
+  ): Promise<AssembledTransaction<void>>;
   registrar(options?: MethodOptions): Promise<AssembledTransaction<string | null>>;
   get_record(
     args: { id: bigint },
@@ -88,10 +92,12 @@ export class Client extends ContractClient {
     super(
       new Spec([
         'AAAAAQAAAAAAAAAAAAAAEFJldGlyZW1lbnRSZWNvcmQAAAALAAAAAAAAAAZhbW91bnQAAAAAAAsAAAAAAAAAC2JlbmVmaWNpYXJ5AAAAABAAAAAAAAAADGNyZWRpdF90b2tlbgAAABMAAAAAAAAADmh5ZHJvYmFzaW5zX2lkAAAAAAAQAAAAAAAAAAJpZAAAAAAABgAAAAAAAAAMbWV0YWRhdGFfdXJpAAAAEAAAAAAAAAAKcHJvamVjdF9pZAAAAAAD7gAAACAAAAAAAAAAB3B1cnBvc2UAAAAAEAAAAAAAAAAHcmV0aXJlZQAAAAATAAAAAAAAAAl0aW1lc3RhbXAAAAAAAAAGAAAAAAAAAAx2aW50YWdlX3llYXIAAAAE',
+        'AAAAAAAAAAAAAAAHdXBncmFkZQAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAADW5ld193YXNtX2hhc2gAAAAAAAPuAAAAIAAAAAA=',
         'AAAAAAAAAAAAAAAJcmVnaXN0cmFyAAAAAAAAAAAAAAEAAAPoAAAAEw==',
         'AAAAAAAAAAAAAAAKZ2V0X3JlY29yZAAAAAAAAQAAAAAAAAACaWQAAAAAAAYAAAABAAAD6AAAB9AAAAAQUmV0aXJlbWVudFJlY29yZA==',
         'AAAAAAAAAD1Jbml0aWFsaXplIHRoZSBnbG9iYWwgYW50aS1kb3VibGUtY291bnRpbmcgcmV0aXJlbWVudCBsZWRnZXIuAAAAAAAACmluaXRpYWxpemUAAAAAAAEAAAAAAAAABWFkbWluAAAAAAAAEwAAAAA=',
         'AAAABQAAAAAAAAAAAAAAFUNhbGxlckF1dGhvcml6ZWRFdmVudAAAAAAAAAEAAAARY2FsbGVyX2F1dGhvcml6ZWQAAAAAAAACAAAAAAAAAAZjYWxsZXIAAAAAABMAAAABAAAAAAAAAAphdXRob3JpemVkAAAAAAABAAAAAAAAAAI=',
+        'AAAABQAAAAAAAAAAAAAAFUNvbnRyYWN0VXBncmFkZWRFdmVudAAAAAAAAAEAAAARY29udHJhY3RfdXBncmFkZWQAAAAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAAAAAAAA1uZXdfd2FzbV9oYXNoAAAAAAAD7gAAACAAAAAAAAAAAg==',
         'AAAAAAAAAAAAAAAMcmVjb3JkX2NvdW50AAAAAAAAAAEAAAAG',
         'AAAABQAAAAAAAAAAAAAAF1JldGlyZW1lbnRSZWNvcmRlZEV2ZW50AAAAAAEAAAATcmV0aXJlbWVudF9yZWNvcmRlZAAAAAALAAAAAAAAAAdyZXRpcmVlAAAAABMAAAABAAAAAAAAAApwcm9qZWN0X2lkAAAAAAPuAAAAIAAAAAEAAAAAAAAACXJlY29yZF9pZAAAAAAAAAYAAAAAAAAAAAAAAAtiZW5lZmljaWFyeQAAAAAQAAAAAAAAAAAAAAAOaHlkcm9iYXNpbnNfaWQAAAAAABAAAAAAAAAAAAAAAAx2aW50YWdlX3llYXIAAAAEAAAAAAAAAAAAAAAMY3JlZGl0X3Rva2VuAAAAEwAAAAAAAAAAAAAABmFtb3VudAAAAAAACwAAAAAAAAAAAAAAB3B1cnBvc2UAAAAAEAAAAAAAAAAAAAAADG1ldGFkYXRhX3VyaQAAABAAAAAAAAAAAAAAAAl0aW1lc3RhbXAAAAAAAAAGAAAAAAAAAAI=',
         'AAAAAAAAAJxTZXQgdGhlIGBwcm9qZWN0X3JlZ2lzdHJ5YCBjb250cmFjdCBhcyByZWdpc3RyYXIgc28gbmV3bHkgZGVwbG95ZWQgU0VQLTQxCmBjcmVkaXRfdG9rZW5gIGluc3RhbmNlcyBjYW4gYmUgYXRvbWljYWxseSBhdXRob3JpemVkIGR1cmluZyBwcm9qZWN0IHJlZ2lzdHJhdGlvbi4AAAANc2V0X3JlZ2lzdHJhcgAAAAAAAAIAAAAAAAAABWFkbWluAAAAAAAAEwAAAAAAAAAJcmVnaXN0cmFyAAAAAAAAEwAAAAA=',
@@ -119,6 +125,7 @@ export class Client extends ContractClient {
     return ContractClient.deploy(null, options);
   }
   public readonly fromJson = {
+    upgrade: this.txFromJson<void>,
     registrar: this.txFromJson<string | null>,
     get_record: this.txFromJson<RetirementRecord | null>,
     initialize: this.txFromJson<void>,
@@ -149,6 +156,12 @@ export class Client extends ContractClient {
    */
   callerAuthorizedEventEventFilter(topicValues?: { caller?: string | Address }): string[] {
     return this.spec.eventTopicFilter('CallerAuthorizedEvent', topicValues);
+  }
+  /**
+   * Build a topics filter row for the "ContractUpgradedEvent" event, for use in `Api.EventFilter.topics` when calling `server.getEvents`. Omitted fields match any value.
+   */
+  contractUpgradedEventEventFilter(): string[] {
+    return this.spec.eventTopicFilter('ContractUpgradedEvent');
   }
   /**
    * Build a topics filter row for the "RetirementRecordedEvent" event, for use in `Api.EventFilter.topics` when calling `server.getEvents`. Omitted fields match any value.

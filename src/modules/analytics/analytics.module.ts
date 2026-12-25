@@ -7,9 +7,10 @@ import { Project } from '../projects/entities/project.entity';
 import { Retirement } from '../credits/entities/retirement.entity';
 import { ReadingBatch } from '../sensors/entities/reading-batch.entity';
 import { User } from '../users/entities/user.entity';
+import { OracleSubmission } from '../oracle/entities/oracle-submission.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Project, Retirement, ReadingBatch, User])],
+  imports: [TypeOrmModule.forFeature([Project, Retirement, ReadingBatch, User, OracleSubmission])],
   controllers: [AnalyticsController],
   providers: [AnalyticsService, RedisCacheService],
   exports: [AnalyticsService, RedisCacheService],
